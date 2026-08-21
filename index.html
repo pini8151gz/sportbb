@@ -4,19 +4,37 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0A0E14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ספורט BB">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="description" content="ספורט BB — תוצאות כדורגל בזמן אמת, ליגת העל הישראלית וכל הליגות הבכירות">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://varied-split-na4h9x5.shipstatic.com/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="he_IL">
+<meta property="og:title" content="ספורט BB | הבית של הכדורגל">
+<meta property="og:description" content="תוצאות חיות — ליגת העל, פרמייר ליג, לה ליגה וליגת האלופות">
+<meta property="og:image" content="https://varied-split-na4h9x5.shipstatic.com/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ספורט BB | הבית של הכדורגל">
+<meta name="twitter:description" content="תוצאות כדורגל בזמן אמת">
+<meta name="twitter:image" content="https://varied-split-na4h9x5.shipstatic.com/og.jpg">
 <title>ספורט BB | הבית של הכדורגל</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;800&family=Frank+Ruhl+Libre:wght@700;900&family=Rubik+Mono+One&display=swap">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch.png">
 <script src="https://cdn.jsdelivr.net/npm/d3@7" defer></script>
 <style>
 :root{--bg-base:#0A0E14;--bg-panel:#101B2D;--gold:#F5C518;--green:#2ECC71;--red:#E74C3C;--text:#F2F4F8;--text-dim:#93A1B5;--glass:rgba(16,27,45,.62);--overlay-top:rgba(10,14,20,.72);--overlay-bottom:rgba(10,14,20,.92);--radius:14px;--nav-height:64px}
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{font-family:'Heebo',sans-serif;background:var(--bg-base);color:var(--text);direction:rtl;min-height:100dvh;padding-bottom:var(--nav-height);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body{font-family:'Heebo',sans-serif;background:var(--bg-base);color:var(--text);direction:rtl;min-height:100dvh;padding-bottom:calc(64px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased;overflow-x:hidden}
 h1,h2,h3{font-family:'Frank Ruhl Libre',serif}
 .live-zone{position:relative;overflow:hidden;isolation:isolate}
 .live-zone .zone-bg{position:absolute;inset:0;z-index:-2;overflow:hidden}
@@ -135,7 +153,7 @@ h1,h2,h3{font-family:'Frank Ruhl Libre',serif}
 .champ-row .cn .cnt{color:var(--gold);font-size:.7rem;margin-inline-start:6px}
 .lineup-legend{display:flex;justify-content:center;gap:16px;padding:8px 16px 16px;font-size:.7rem;color:var(--text-dim)}
 .lineup-legend .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:5px;vertical-align:middle}
-header.site-header{padding:18px 16px 14px;display:flex;align-items:center;justify-content:space-between;min-height:88px}
+header.site-header{padding:12px 16px;display:flex;align-items:center;justify-content:space-between;min-height:64px}
 .logo{display:flex;align-items:baseline;gap:8px;text-decoration:none;color:var(--text)}
 .logo .bb{font-family:'Rubik Mono One',monospace;font-size:1.9rem;color:var(--gold);letter-spacing:-2px;text-shadow:0 0 24px rgba(245,197,24,.45)}
 .logo .sport{font-family:'Frank Ruhl Libre',serif;font-weight:900;font-size:1.5rem}
@@ -197,8 +215,8 @@ button.game-center:active{background:rgba(245,197,24,.12)}
 .state-msg{margin:24px 16px;padding:22px 18px;text-align:center;color:var(--text-dim);font-size:.9rem;line-height:1.7}
 .state-msg .big{font-size:1.6rem;margin-bottom:8px}
 .last-updated{text-align:center;font-size:.7rem;color:var(--text-dim);padding:6px 0 14px}
-nav.bottom-nav{position:fixed;bottom:0;right:0;left:0;height:var(--nav-height);display:flex;z-index:50;background:rgba(10,14,20,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid rgba(245,197,24,.18);padding-bottom:env(safe-area-inset-bottom)}
-.bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:none;border:none;cursor:pointer;color:var(--text-dim);font-size:.68rem;font-weight:600;font-family:inherit}
+nav.bottom-nav{position:fixed;bottom:0;right:0;left:0;height:auto;min-height:56px;display:flex;z-index:50;background:rgba(10,14,20,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid rgba(245,197,24,.18);padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:none;border:none;cursor:pointer;color:var(--text-dim);font-size:.7rem;font-weight:600;font-family:inherit;min-height:48px;padding:6px 0 4px}
 .bottom-nav button .ico{width:23px;height:23px;line-height:0}
 .bottom-nav button .ico svg{width:100%;height:100%;transition:transform .18s ease}
 .bottom-nav button.active{color:var(--gold)}
@@ -212,12 +230,27 @@ nav.bottom-nav{position:fixed;bottom:0;right:0;left:0;height:var(--nav-height);d
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.zone-bg img,.zone-bg video{display:none}.zone-bg{background:var(--bg-panel)}}
 @media (min-width:720px){.headlines{grid-template-columns:1fr 1fr;max-width:900px;margin:0 auto}.league-group{max-width:700px;margin-inline:auto;margin-bottom:16px}.live-strip{padding-inline:max(16px,calc((100% - 900px)/2))}}
+.filter-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.filter-chips::-webkit-scrollbar{display:none}
+.chip{flex-shrink:0;padding:8px 14px;border:1px solid rgba(242,244,248,.1);cursor:pointer;font-family:inherit;font-size:.8rem;font-weight:700;border-radius:999px;background:var(--glass);color:var(--text)}
+.chip.on{background:var(--gold);color:var(--bg-base);border-color:var(--gold)}
+.fav-bar{display:flex;gap:8px;overflow-x:auto;padding:0 16px 10px;scrollbar-width:none}
+.fav-bar:empty{display:none}
+.fav-pill{display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:rgba(245,197,24,.12);border:1px solid rgba(245,197,24,.3);color:var(--text);font-size:.78rem;font-weight:700;white-space:nowrap;cursor:pointer;font-family:inherit}
+.star-btn{background:none;border:none;cursor:pointer;color:var(--text-dim);font-size:1.15rem;padding:4px 8px;line-height:1}
+.star-btn.on{color:var(--gold)}
+.skel{height:68px;border-radius:14px;margin:0 16px 10px;background:linear-gradient(90deg,rgba(242,244,248,.04) 0%,rgba(242,244,248,.1) 50%,rgba(242,244,248,.04) 100%);background-size:200% 100%;animation:skel 1.3s ease infinite}
+@keyframes skel{to{background-position:-200% 0}}
+.legal{text-align:center;font-size:.68rem;color:var(--text-dim);padding:10px 16px 24px;line-height:1.65}
+.legal a{color:var(--gold);text-decoration:none}
+.stand-team{display:flex;align-items:center;gap:8px;background:none;border:none;color:inherit;font:inherit;cursor:pointer;font-weight:600;padding:0}
+.form-d{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:3px;font-size:.55rem;font-weight:800;margin-inline-start:2px}
 </style>
 </head>
 <body>
 
-<header class="site-header live-zone" data-gifs="hero">
-  <a class="logo" href="#" onclick="showPage('home');return false" aria-label="ספורט BB — דף הבית">
+<header class="site-header">
+  <a class="logo" href="#home" aria-label="ספורט BB — דף הבית">
     <span class="bb">BB</span><span class="sport">ספורט</span>
   </a>
   <div class="header-date" id="header-date"></div>
@@ -225,10 +258,12 @@ nav.bottom-nav{position:fixed;bottom:0;right:0;left:0;height:var(--nav-height);d
 
 <!-- ============ דף בית ============ -->
 <div class="page visible" id="page-home">
+  <div class="fav-bar" id="fav-bar"></div>
+  <div class="filter-chips" id="home-chips" aria-label="סינון ליגה"></div>
   <section class="live-strip-wrap live-zone" data-gifs="hero" aria-label="תוצאות חיות">
     <div class="strip-title"><span class="live-dot" aria-hidden="true"></span> המשחקים של היום</div>
     <div class="live-strip" id="live-strip">
-      <div class="glass match-card" style="min-width:260px;text-align:center;color:var(--text-dim)">טוען תוצאות…</div>
+      <div class="skel"></div><div class="skel"></div>
     </div>
     <div class="last-updated" id="last-updated-home"></div>
   </section>
@@ -239,18 +274,25 @@ nav.bottom-nav{position:fixed;bottom:0;right:0;left:0;height:var(--nav-height);d
   <main class="live-zone" data-gifs="content">
     <h2 class="section-title"><span class="bar" aria-hidden="true"></span> כותרות מרכזיות</h2>
     <div class="headlines" id="headlines">
-      <div class="glass state-msg"><div class="big">📰</div>טוען כותרות עדכניות…</div>
+      <div class="skel"></div><div class="skel"></div><div class="skel"></div>
     </div>
+    <div class="filter-chips" id="tw-chips" style="padding-bottom:4px"></div>
+    <p class="legal">נתונים למטרות מידע בלבד · <a href="privacy.html">מדיניות פרטיות</a></p>
   </main>
 </div>
 
 <!-- ============ דף תוצאות ============ -->
 <div class="page" id="page-results">
   <main class="live-zone" data-gifs="content">
-    <h2 class="section-title"><span class="bar" aria-hidden="true"></span> כל המשחקים של היום</h2>
+    <h2 class="section-title"><span class="bar" aria-hidden="true"></span> תוצאות</h2>
+    <div class="filter-chips" id="results-days" aria-label="בחירת יום">
+      <button class="chip" data-off="-1">אתמול</button>
+      <button class="chip on" data-off="0">היום</button>
+      <button class="chip" data-off="1">מחר</button>
+    </div>
     <div class="last-updated" id="last-updated-results"></div>
     <div id="results-full">
-      <div class="glass state-msg"><div class="big">⏱</div>טוען את משחקי היום…</div>
+      <div class="skel"></div><div class="skel"></div>
     </div>
   </main>
 </div>
@@ -271,10 +313,10 @@ nav.bottom-nav{position:fixed;bottom:0;right:0;left:0;height:var(--nav-height);d
 </div>
 <div class="page" id="page-stats">
   <main class="live-zone" data-gifs="ambient">
-    <h2 class="section-title"><span class="bar" aria-hidden="true"></span> טבלאות ונתונים</h2>
-    <div class="chips" id="league-chips" style="display:flex;gap:8px;overflow-x:auto;padding:0 16px 12px;scrollbar-width:none"></div>
+    <h2 class="section-title"><span class="bar" aria-hidden="true"></span> טבלאות</h2>
+    <div class="chips filter-chips" id="league-chips"></div>
     <div id="standings-box">
-      <div class="glass state-msg"><div class="big">📊</div>טוען טבלאות…<br><span style="font-size:.78rem">הליגות מתגלות אוטומטית מהמשחקים של השבוע</span></div>
+      <div class="skel"></div><div class="skel"></div>
     </div>
     <div id="scorers-box"></div>
     <div id="champions-box"></div>
@@ -282,13 +324,6 @@ nav.bottom-nav{position:fixed;bottom:0;right:0;left:0;height:var(--nav-height);d
       <h2 class="section-title"><span class="bar" aria-hidden="true"></span> מפת הנקודות</h2>
       <div class="glass" id="d3-chart" style="margin:0 16px 16px;padding:14px 10px;direction:ltr"></div>
     </div>
-  </main>
-</div>
-<div class="page" id="page-updates">
-  <main class="live-zone" data-gifs="ambient">
-    <h2 class="section-title"><span class="bar" aria-hidden="true"></span> עדכוני כדורגל מהעולם</h2>
-    <div class="chips" id="tw-chips" style="display:flex;gap:8px;overflow-x:auto;padding:0 16px 12px;scrollbar-width:none"></div>
-    <div id="tw-feed" style="margin:0 16px 16px;min-height:300px"></div>
   </main>
 </div>
 
@@ -309,29 +344,51 @@ nav.bottom-nav{position:fixed;bottom:0;right:0;left:0;height:var(--nav-height);d
 
 <nav class="bottom-nav" aria-label="ניווט ראשי">
   <button class="active" data-page="home"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/></svg></span>בית</button>
-  <button data-page="featured"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6L12 16.7 6.6 19.6l1.1-6L3.2 9.4l6.1-.8z"/></svg></span>מרכזי</button>
   <button data-page="results"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.2 16 10l-1.5 4.6h-5L8 10z"/><path d="M12 3v4.2M16 10l4-1.2M14.5 14.6l2.6 3.6M9.5 14.6 6.9 18.2M8 10 4 8.8"/></svg></span>תוצאות</button>
   <button data-page="calendar"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/><circle cx="12" cy="15.5" r="1.4" fill="currentColor" stroke="none"/></svg></span>יומן</button>
-  <button data-page="stats"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M7 20v-6M12 20V8M17 20v-9"/></svg></span>נתונים</button>
-  <button data-page="updates"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/></svg></span>עדכונים</button>
+  <button data-page="stats"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M7 20v-6M12 20V8M17 20v-9"/></svg></span>טבלה</button>
 </nav>
 
 <script>
 /* ===== ניווט בין דפים ===== */
-function showPage(name){
+function showPage(name, push){
+  if(!document.getElementById('page-'+name)) name='home';
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('visible'));
   document.getElementById('page-'+name).classList.add('visible');
   document.querySelectorAll('.bottom-nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===name));
   window.scrollTo({top:0});
+  if(push!==false && location.hash.slice(1).split('/')[0]!==name) location.hash=name;
+  if(name==='featured') loadFeatured();
+  else if(name==='stats'){ if(!statsLoadedOnce){ statsLoadedOnce=true; loadStats(); } }
+  else if(name==='calendar'){ if(!calGames) loadCalendar(); }
 }
 document.querySelectorAll('.bottom-nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
+window.addEventListener('hashchange',()=>{
+  const n=(location.hash.slice(1).split('/')[0]||'home');
+  if(n==='match' && location.hash.split('/')[1]) openMatch(location.hash.split('/')[1]);
+  else showPage(n,false);
+});
+document.querySelector('.logo').addEventListener('click',e=>{e.preventDefault();showPage('home')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeTeam()});
+function bootFromHash(){
+  const raw=location.hash.slice(1);
+  const n=raw.split('/')[0]||'home';
+  if(n==='match' && raw.split('/')[1]) openMatch(raw.split('/')[1]);
+  else if(n && n!=='home') showPage(n,false);
+}
 
-/* ===== תאריך ===== */
+/* ===== תאריך לפי שעון ישראל ===== */
+const TZ='Asia/Jerusalem';
+function jerYmd(offsetDays=0){
+  return new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+offsetDays*86400000));
+}
+function dateStr(offsetDays){const [y,m,d]=jerYmd(offsetDays).split('-');return d+'/'+m+'/'+y}
+function todayStr(){return dateStr(0)}
 (function(){
   const d=new Date();
   document.getElementById('header-date').innerHTML=
-    d.toLocaleDateString('he-IL',{weekday:'long'})+'<br>'+
-    d.toLocaleDateString('he-IL',{day:'numeric',month:'long',year:'numeric'});
+    d.toLocaleDateString('he-IL',{weekday:'long',timeZone:TZ})+'<br>'+
+    d.toLocaleDateString('he-IL',{day:'numeric',month:'long',year:'numeric',timeZone:TZ});
 })();
 
 /* ===== מנוע רקעים =====
@@ -346,23 +403,7 @@ document.querySelectorAll('.bottom-nav button').forEach(b=>b.addEventListener('c
    3. מעלים את הקבצים לתיקיית האתר ב-Netlify (גוררים לצד index.html)
    4. מדביקים כאן את שמות הקבצים, למשל: 'stadium1.mp4'
    כתובות https מלאות עובדות גם. שמור על 2-4 סרטונים לכל אזור. */
-const GIF_LIBRARY={
-  /* תמונות חיות לפי תגיות כדורגל (מתחלפות בכל סבב) + מקום לסרטונים שלך */
-  hero:[
-    'https://loremflickr.com/1200/700/soccer,stadium?lock=11',
-    'https://loremflickr.com/1200/700/football,match?lock=22',
-    'https://loremflickr.com/1200/700/soccer,goal?lock=33'
-  ],
-  content:[
-    'https://loremflickr.com/1000/700/soccer,player?lock=44',
-    'https://loremflickr.com/1000/700/football,stadium?lock=55',
-    'https://loremflickr.com/1000/700/soccer,crowd?lock=66'
-  ],
-  ambient:[
-    'https://loremflickr.com/1000/600/stadium,night?lock=77',
-    'https://loremflickr.com/1000/600/soccer,field?lock=88'
-  ]
-};
+const GIF_LIBRARY={hero:[],content:[],ambient:[]};
 const SWAP_EVERY_MS=25000;
 const zones=[];
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -416,7 +457,6 @@ const ROUTES=[
   u=>'https://corsproxy.io/?url='+encodeURIComponent(u),
 ];
 if(WORKER_URL)ROUTES.unshift(u=>WORKER_URL+'?u='+encodeURIComponent(u));
-function todayStr(){const d=new Date(),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()}
 /* נתוני הדגמה — מוצגים רק כשאף מקור לא זמין, ומסומנים בבירור */
 const DEMO_GAMES=[
   {id:'d1',competition:'ליגת העל (דמו)',home:{name:'מכבי תל אביב',score:2},away:{name:'הפועל באר שבע',score:1},statusText:'סיום',gameTimeDisplay:'',isLive:false,isDone:true,startTime:null,started:true},
@@ -426,37 +466,36 @@ const DEMO_GAMES=[
 const gamesById=new Map(); /* מרשם כל המשחקים שנטענו — לפתיחת דף משחק */
 function mapGame(g){
   const home=g.homeCompetitor||{},away=g.awayCompetitor||{};
-  const started=!!g.justEnded||g.statusGroup>=3||(home.score??-1)>=0;
+  const hs=home.score, as=away.score;
+  const scoreOk=v=>v!=null && Number(v)>=0;
+  const started=!!g.justEnded||g.statusGroup>=3||scoreOk(hs)||scoreOk(as);
   const tv=(g.tvNetworks||[]).map(n=>n&&n.name).filter(Boolean).join(' · ');
-  const m={id:g.id,competition:g.competitionDisplayName||'',competitionId:g.competitionId||null,
-    home:{name:home.name||'?',score:home.score??null,id:home.id||null},
-    away:{name:away.name||'?',score:away.score??null,id:away.id||null},
+  const cid=g.competitionId||null;
+  const meta=LEAGUES[cid];
+  const m={id:g.id,competition:(meta&&meta.name)||g.competitionDisplayName||'',competitionId:cid,
+    home:{name:home.name||'?',score:scoreOk(hs)?hs:null,id:home.id||null},
+    away:{name:away.name||'?',score:scoreOk(as)?as:null,id:away.id||null},
     statusText:g.statusText||'',gameTimeDisplay:g.gameTimeDisplay||'',
     isLive:g.statusGroup===3,isDone:g.statusGroup===4,startTime:g.startTime||null,started,tv};
   if(m.id)gamesById.set(String(m.id),m);
   return m;
 }
-/* רק הליגות הבכירות באירופה + ליגת העל הישראלית — כל השאר נחסם */
-const LEAGUE_DENY=/נשים|נוער|צעיר|U-?\d+|רזרב|ידידות|מוקדמות|פלייאוף מוקדמות|אסיה|אסיאתי|אפריק|קונקאקאף|אוקיאנ|דרום אמריק|ליברטדור|ברזיל|ארגנטינ|2\b|ב'|השנייה|צ'מפיונשיפ|לאומית/;
-const LEAGUE_ALLOW=[
-  /ליגת העל(?! ה[א-ת])/,        /* ישראל — בלי "ליגת העל הגיאורגית" וכו' */
-  /גביע המדינה(?! ה[א-ת])/,/גביע הטוטו/,
-  /פרמייר ליג(?! ה[א-ת])/,      /* אנגליה בלבד */
-  /לה ליגה|לליגה/,               /* ספרד */
-  /סריה א/,                      /* איטליה */
-  /בונדסליגה/,                   /* גרמניה */
-  /ליג 1|ליגה 1(?! ה[א-ת])/,     /* צרפת */
-  /אירדיוויזי|ארדיוויזי|Eredivisie/i,  /* הולנד */
-  /פרימיירה ליגה|הליגה הפורטוגלית|ליגה פורטוגל|Primeira/i,  /* פורטוגל */
-  /ליגת האלופות(?! ה[א-ת])/,     /* אירופה בלבד */
-  /הליגה האירופית|ליגת הוועידה/,
-  /^Premier League$|LaLiga|Serie A(?!.*Brazil)|Bundesliga(?! 2)|Ligue 1|Champions League|Europa League|Conference League/i,
-];
-function isTopLeague(name){
-  if(!name)return false;
-  if(LEAGUE_DENY.test(name))return false;
-  return LEAGUE_ALLOW.some(rx=>rx.test(name));
-}
+/* ליגות מאושרות לפי מזהה מספרי — לא לפי שם עברי (מונע ווילס/אזרבייג׳ן כ"פרמייר ליג") */
+const LEAGUES={
+  42:{name:'ליגת העל',group:'il',flag:'🇮🇱',rank:100},
+  49:{name:'גביע המדינה',group:'il',flag:'🇮🇱',rank:88},
+  546:{name:'גביע הטוטו',group:'il',flag:'🇮🇱',rank:86},
+  572:{name:'ליגת האלופות',group:'eu',flag:'🏆',rank:95},
+  7:{name:'פרמייר ליג',group:'en',flag:'🇬🇧',rank:80},
+  573:{name:'הליגה האירופית',group:'eu',flag:'🏆',rank:76},
+  11:{name:'לה ליגה',group:'es',flag:'🇪🇸',rank:70},
+  17:{name:'סרייה א׳',group:'it',flag:'🇮🇹',rank:60},
+  25:{name:'בונדסליגה',group:'de',flag:'🇩🇪',rank:55},
+  35:{name:'ליג 1',group:'fr',flag:'🇫🇷',rank:50},
+  57:{name:'ארדיוויזי',group:'nl',flag:'🇳🇱',rank:40}
+};
+const ALLOW=new Set(Object.keys(LEAGUES).map(Number));
+function isTopLeague(g){ return ALLOW.has(Number(g.competitionId||g)); }
 /* לוגו קבוצה ותמונת שחקן מה-CDN של 365Scores */
 function teamLogo(id,size=44){
   return id?'https://imagescache.365scores.com/image/upload/f_png,w_'+size+',h_'+size+',c_limit,q_auto:eco,dpr_2,d_Competitors:default1.png/v3/Competitors/'+id:'';
@@ -493,7 +532,12 @@ function logoImg(id,cls){
   if(!id)return '';
   return '<img class="'+cls+'" src="'+teamLogo(id)+'" alt="" loading="lazy" onerror="this.style.display=\'none\'">';
 }
-function isIsraeli(c){return /ליגת העל|ישראל|Ligat|Israel/i.test(c)}
+function isIsraeli(c){
+  if(typeof c==='object'&&c&&c.competitionId) return (LEAGUES[c.competitionId]||{}).group==='il';
+  const id=Number(c);
+  if(ALLOW.has(id)) return LEAGUES[id].group==='il';
+  return /ליגת העל|גביע המדינה|גביע הטוטו|ישראל|Ligat|Israel/i.test(String(c||''));
+}
 async function fetchJson(url){
   let order=[...ROUTES.keys()];
   const best=+localStorage.getItem(ROUTE_KEY);
@@ -514,7 +558,6 @@ async function fetchJson(url){
   }
   return null;
 }
-function dateStr(offsetDays){const d=new Date();d.setDate(d.getDate()+offsetDays);const p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()}
 /* מילון ליגות שמתגלה אוטומטית מהמשחקים: שם ← מזהה */
 const compIds=new Map(JSON.parse(localStorage.getItem('sportbb_comp_ids')||'[]'));
 function learnCompetitions(games){
@@ -522,12 +565,23 @@ function learnCompetitions(games){
   try{localStorage.setItem('sportbb_comp_ids',JSON.stringify([...compIds]))}catch{}
 }
 async function fetchGamesRange(fromOff,toOff){
-  /* '/games/current/' מחזיר רק את היום — לטווחים חייבים '/games/' */
   const ep=(fromOff===0&&toOff===0)?'/games/current/?':'/games/?';
   const url=API_BASE+ep+COMMON+'&sports=1&startDate='+dateStr(fromOff)+'&endDate='+dateStr(toOff)+'&showOdds=false';
-  const data=await fetchJson(url);
-  if(!data||!Array.isArray(data.games))return null;
-  const games=data.games.map(mapGame).filter(g=>isTopLeague(g.competition));
+  const [data, il] = await Promise.all([
+    fetchJson(url),
+    fetchJson(API_BASE+'/games/?'+COMMON+'&competitions=42&startDate='+dateStr(fromOff)+'&endDate='+dateStr(toOff)+'&showOdds=false')
+  ]);
+  const byId=new Map();
+  const ingest=raw=>{
+    if(!raw||!Array.isArray(raw.games))return;
+    for(const g of raw.games){
+      if(!ALLOW.has(Number(g.competitionId))) continue;
+      const m=mapGame(g);
+      byId.set(String(m.id),m);
+    }
+  };
+  ingest(data); ingest(il);
+  const games=[...byId.values()];
   learnCompetitions(games);
   return games;
 }
@@ -553,14 +607,16 @@ async function fetchStandings(compId){
   if(!Array.isArray(rows))return null;
   return rows.map(r=>({
     pos:r.position??'',name:(r.competitor&&r.competitor.name)||'?',
+    id:(r.competitor&&r.competitor.id)||null,
     played:r.gamePlayed??r.played??0,won:r.gamesWon??r.won??0,
     drawn:r.gamesEven??r.drawn??0,lost:r.gamesLost??r.lost??0,
-    gf:r.for??r.goalsFor??0,ga:r.against??r.goalsAgainst??0,points:r.points??0
+    gf:r.for??r.goalsFor??0,ga:r.against??r.goalsAgainst??0,points:r.points??0,
+    form:r.recentForm||r.strike||''
   }));
 }
 async function fetchTodayGames(){
   const games=await fetchGamesRange(0,0);
-  if(games){
+  if(games&&games.length){
     const payload={games,fetchedAt:Date.now(),source:'live'};
     try{localStorage.setItem(CACHE_KEY,JSON.stringify(payload))}catch{}
     return payload;
@@ -571,22 +627,21 @@ async function fetchTodayGames(){
 function groupByCompetition(games){
   const m=new Map();
   for(const g of games){if(!m.has(g.competition))m.set(g.competition,[]);m.get(g.competition).push(g)}
-  return[...m.entries()].map(([name,list])=>({name,games:list,israeli:isIsraeli(name)}))
-    .sort((a,b)=>(b.israeli-a.israeli)||(b.games.some(x=>x.isLive)-a.games.some(x=>x.isLive)));
+  return[...m.entries()].map(([name,list])=>({name,games:list,israeli:isIsraeli(name)||(list[0]&&isIsraeli(list[0]))}))
+    .sort((a,b)=>(b.israeli-a.israeli)||(compWeight(b.games[0]&&b.games[0].competitionId)-compWeight(a.games[0]&&a.games[0].competitionId))||(b.games.some(x=>x.isLive)-a.games.some(x=>x.isLive)));
 }
 /* משקל פופולריות: מפעל + מועדוני ענק */
-function compWeight(name){
-  if(/ליגת האלופות|Champions/i.test(name))return 90;
-  if(/ליגת העל|גביע המדינה|גביע הטוטו/.test(name))return 80; /* ישראל תמיד למעלה */
-  if(/פרמייר ליג|Premier/i.test(name))return 70;
-  if(/לה ליגה|לליגה|LaLiga/i.test(name))return 60;
-  if(/הליגה האירופית|Europa/i.test(name))return 55;
-  if(/סריה|Serie/i.test(name))return 50;
-  if(/בונדסליגה|Bundesliga/i.test(name))return 45;
-  if(/ליג 1|ליגה 1|Ligue/i.test(name))return 40;
+function compWeight(nameOrId){
+  const id=Number(nameOrId);
+  if(ALLOW.has(id)) return LEAGUES[id].rank;
+  const name=String(nameOrId||'');
+  for(const [k,v] of Object.entries(LEAGUES)){ if(v.name===name) return v.rank; }
+  if(/ליגת האלופות|Champions/i.test(name))return 95;
+  if(/ליגת העל|גביע המדינה|גביע הטוטו/.test(name))return 100;
+  if(/פרמייר ליג|Premier/i.test(name))return 80;
   return 10;
 }
-const BIG_CLUBS=/ריאל מדריד|ברצלונה|מנצ'סטר|ליברפול|ארסנל|צ'לסי|טוטנהאם|באיירן|יובנטוס|מילאן|אינטר|פ.ס.ז|פאריס|מכבי תל אביב|מכבי חיפה|הפועל באר שבע|בית"ר ירושלים|Real Madrid|Barcelona|Manchester|Liverpool|Arsenal|Chelsea|Bayern|Juventus|Milan|Inter|PSG/i;
+const BIG_CLUBS=/ריאל מדריד|ברצלונה|מנצ'סטר|ליברפול|ארסנל|צ'לסי|טוטנהאם|באיירן|יובנטוס|מילאן|אינטר|פ\.ס\.ז|פאריס|מכבי תל אביב|מכבי חיפה|הפועל באר שבע|בית"ר ירושלים|הפועל תל אביב|הפועל חיפה|מכבי נתניה|בני סכנין|Real Madrid|Barcelona|Manchester|Liverpool|Arsenal|Chelsea|Bayern|Juventus|Milan|Inter|PSG/i;
 function gamePopularity(g){
   let s=compWeight(g.competition);
   if(BIG_CLUBS.test(g.home.name))s+=30;
@@ -611,6 +666,71 @@ function pickFeatured(games){
 const POLL_MS=30000;
 const prevScores=new Map();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ===== מועדפים (נשמרים במכשיר) ===== */
+const FAV_KEY='sportbb_favs';
+function getFavs(){try{return JSON.parse(localStorage.getItem(FAV_KEY)||'[]')}catch{return[]}}
+function isFav(id){return !!id && getFavs().some(f=>String(f.id)===String(id))}
+function toggleFav(id,name){
+  if(!id)return;
+  let favs=getFavs();
+  if(isFav(id)) favs=favs.filter(f=>String(f.id)!==String(id));
+  else favs.push({id:String(id),name:name||''});
+  try{localStorage.setItem(FAV_KEY,JSON.stringify(favs))}catch{}
+  renderFavBar();
+}
+function renderFavBar(){
+  const bar=document.getElementById('fav-bar');
+  if(!bar)return;
+  bar.innerHTML=getFavs().map(f=>'<button class="fav-pill team-open" data-tid="'+esc(f.id)+'" data-tname="'+esc(f.name)+'">'+logoImg(f.id,'tlogo')+'<span>'+esc(f.name)+'</span></button>').join('');
+}
+function teamHeroHtml(tid,tname){
+  return '<div class="team-hero"><img src="'+teamLogo(tid,58)+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
+    '<h3>'+esc(tname)+'</h3>'+
+    '<button class="star-btn'+(isFav(tid)?' on':'')+'" data-fav-id="'+(tid||'')+'" data-fav-name="'+esc(tname)+'" aria-label="הוסף למועדפים">'+(isFav(tid)?'★':'☆')+'</button>'+
+    '<button class="team-close" onclick="closeTeam()">✕</button></div>';
+}
+document.addEventListener('click',e=>{
+  const s=e.target.closest('[data-fav-id]');
+  if(!s)return;
+  e.preventDefault();e.stopPropagation();
+  toggleFav(s.dataset.favId,s.dataset.favName);
+  s.classList.toggle('on',isFav(s.dataset.favId));
+  s.textContent=isFav(s.dataset.favId)?'★':'☆';
+});
+let homeFilter=0, resultsOff=0, lastTodayGames=[];
+function leagueList(){return Object.entries(LEAGUES).map(([id,m])=>({id:+id,...m})).sort((a,b)=>b.rank-a.rank)}
+function renderHomeChips(){
+  const box=document.getElementById('home-chips');
+  if(!box)return;
+  const list=[{id:0,name:'הכל',flag:''},...leagueList()];
+  box.innerHTML=list.map(l=>'<button class="chip'+(homeFilter===l.id?' on':'')+'" data-id="'+l.id+'">'+(l.flag?l.flag+' ':'')+esc(l.name)+'</button>').join('');
+  box.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    homeFilter=+b.dataset.id; renderHomeChips(); applyHomeFilter();
+  }));
+}
+function applyHomeFilter(){
+  const el=document.getElementById('live-strip');
+  if(!el)return;
+  let games=lastTodayGames||[];
+  if(homeFilter) games=games.filter(g=>Number(g.competitionId)===homeFilter);
+  if(!games.length && homeFilter===42){
+    el.innerHTML='<div class="glass match-card" style="min-width:280px;text-align:center"><div style="font-size:1.4rem;margin-bottom:6px">🇮🇱</div><div style="font-size:.85rem;color:var(--text-dim);line-height:1.55">מחזור הפתיחה של ליגת העל 2026/27 — המשחקים יופיעו כאן ברגע שיעלו</div></div>';
+    return;
+  }
+  renderStrip(el, homeFilter?games:pickForStrip(games));
+}
+document.getElementById('results-days').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-off]');
+  if(!b)return;
+  resultsOff=+b.dataset.off;
+  document.querySelectorAll('#results-days .chip').forEach(c=>c.classList.toggle('on',c===b));
+  const box=document.getElementById('results-full');
+  box.innerHTML='<div class="skel"></div><div class="skel"></div>';
+  if(resultsOff===0){ renderFull(box, lastTodayGames); return; }
+  const games=await fetchGamesRange(resultsOff,resultsOff);
+  renderFull(box, games||[]);
+});
 function scoreCell(g,side){
   const val=g[side].score;
   const show=g.started&&val!=null&&val>=0?val:'–';
@@ -622,7 +742,7 @@ function scoreCell(g,side){
 function statusBadge(g){
   if(g.isLive)return'<div class="match-status live">● '+esc(g.gameTimeDisplay||g.statusText||'חי')+'</div>';
   if(g.isDone)return'<div class="match-status done">סיום</div>';
-  const t=g.startTime?new Date(g.startTime).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):'';
+  const t=g.startTime?new Date(g.startTime).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:TZ}):'';
   return'<div class="match-status">'+esc(g.statusText||t||'טרם החל')+'</div>';
 }
 function teamBtn(t,extraCls){
@@ -640,12 +760,14 @@ function renderStrip(el,games){
   }).join('');
 }
 function renderFull(el,games){
+  const emptyIl='<div class="glass state-msg"><div class="big">🇮🇱</div>מחזור הפתיחה של ליגת העל 2026/27 — שריקת הפתיחה הערב. המשחקים יופיעו כאן אוטומטית</div>';
   if(!games.length){
-    el.innerHTML='<div class="glass state-msg"><div class="big">⚽</div>אין משחקים בליגות הבכירות כרגע</div>';
+    el.innerHTML=emptyIl+'<div class="glass state-msg"><div class="big">⚽</div>אין משחקים בליגות הבכירות ביום זה</div>';
     return;
   }
   const groups=groupByCompetition(games);
-  el.innerHTML=groups.map(gr=>
+  const hasIl=groups.some(g=>g.israeli);
+  el.innerHTML=(hasIl?'':emptyIl)+groups.map(gr=>
     '<section class="glass league-group"><div class="league-header '+(gr.israeli?'israel':'')+'">'+
     '<span class="flag">'+(gr.israeli?'🇮🇱':'🏆')+'</span><span>'+esc(gr.name)+'</span></div>'+
     gr.games.map(g=>
@@ -653,7 +775,7 @@ function renderFull(el,games){
       '<button class="game-center match-open" data-gid="'+g.id+'">'+
       (g.started
         ?'<div class="score">'+(g.home.score??0)+' - '+(g.away.score??0)+'</div>'+(g.isLive?'<div class="minute">● '+esc(g.gameTimeDisplay||'חי')+'</div>':'')
-        :'<div class="kickoff">'+(g.startTime?new Date(g.startTime).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):esc(g.statusText))+'</div>')+
+        :'<div class="kickoff">'+(g.startTime?new Date(g.startTime).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:TZ}):esc(g.statusText))+'</div>')+
       '</button><div class="away t">'+teamBtn(g.away)+'</div></div>'
     ).join('')+'</section>'
   ).join('');
@@ -665,7 +787,7 @@ document.addEventListener('click',e=>{
 });
 function stampUpdated(p){
   if(!p.fetchedAt)return;
-  const t=new Date(p.fetchedAt).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+  const t=new Date(p.fetchedAt).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:TZ});
   const txt=p.source==='demo'?'⚠ מצב הדגמה — אין חיבור למקור נתונים חי (בתצוגה בקלוד זה צפוי; באתר באוויר זה יעבוד)'
     :p.source==='cache'?'⚠ מוצג מהזיכרון — עדכון אחרון ב-'+t:'עודכן ב-'+t;
   ['last-updated-home','last-updated-results'].forEach(id=>{
@@ -697,8 +819,7 @@ async function fetchWiki(tname){
 async function openTeam(tid,tname){
   modal.classList.add('open');
   document.body.style.overflow='hidden';
-  sheet.innerHTML='<div class="team-hero"><img src="'+teamLogo(tid,58)+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
-    '<h3>'+esc(tname)+'</h3><button class="team-close" onclick="closeTeam()">✕</button></div>'+
+  sheet.innerHTML=teamHeroHtml(tid,tname)+
     '<div class="glass state-msg"><div class="big">⏱</div>טוען את נתוני הקבוצה…</div>';
   const wikiPromise=fetchWiki(tname);
   /* משחקי הקבוצה מהיומן שכבר נטען */
@@ -712,8 +833,7 @@ async function openTeam(tid,tname){
     athletes=sq.athletes||sq.players||null;
   }
   const wiki=await wikiPromise;
-  let html='<div class="team-hero"><img src="'+teamLogo(tid,58)+'" alt="" onerror="this.style.visibility=\'hidden\'">'+
-    '<h3>'+esc(tname)+'</h3><button class="team-close" onclick="closeTeam()">✕</button></div>';
+  let html=teamHeroHtml(tid,tname);
   if(wiki){
     html+='<div class="glass wiki-card">'+
       (wiki.img?'<img class="wiki-banner" src="'+esc(wiki.img)+'" alt="" loading="lazy" onerror="this.remove()">':'')+
@@ -728,7 +848,7 @@ async function openTeam(tid,tname){
     html+='<div class="pos-title">📅 המשחקים בשבוע הקרוב</div>'+
       '<section class="glass league-group" style="margin-top:4px">'+
       teamGames.map(g=>{
-        const t=g.startTime?new Date(g.startTime).toLocaleString('he-IL',{weekday:'short',hour:'2-digit',minute:'2-digit'}):'';
+        const t=g.startTime?new Date(g.startTime).toLocaleString('he-IL',{weekday:'short',hour:'2-digit',minute:'2-digit',timeZone:TZ}):'';
         return '<div class="game-row"><div class="home t"><span style="font-size:.85rem;font-weight:600">'+esc(g.home.name)+'</span></div>'+
         '<div class="game-center">'+(g.started?'<div class="score">'+(g.home.score??0)+' - '+(g.away.score??0)+'</div>':'<div class="kickoff">'+t+'</div>')+
         '<div style="font-size:.62rem;color:var(--text-dim)">'+esc(g.competition)+'</div></div>'+
@@ -773,7 +893,7 @@ function renderFeaturedBanner(){
   const g=featuredGame;
   const when=g.isLive?'\u{1F534} חי עכשיו — '+esc(g.gameTimeDisplay||g.statusText)
     :g.isDone?'הסתיים '+(g.home.score??0)+'-'+(g.away.score??0)
-    :(g.startTime?'היום ב-'+new Date(g.startTime).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):esc(g.statusText));
+    :(g.startTime?'היום ב-'+new Date(g.startTime).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:TZ}):esc(g.statusText));
   b.innerHTML='<div class="fb-star">\u2B50</div><div class="fb-teams">'+
     '<div class="fb-title">המשחק המרכזי · '+esc(g.competition)+'</div>'+
     '<div class="fb-line">'+logoImg(g.home.id,'')+'<span>'+esc(g.home.name)+'</span>'+
@@ -830,7 +950,7 @@ function pitchSide(lineup,side){
 function matchHeroHtml(g){
   const statusHtml=g.isLive?'<div class="fx-status live">\u25CF '+esc(g.gameTimeDisplay||g.statusText||'חי')+'</div>'
     :g.isDone?'<div class="fx-status">המשחק הסתיים</div>'
-    :'<div class="fx-status">'+(g.startTime?new Date(g.startTime).toLocaleString('he-IL',{weekday:'long',hour:'2-digit',minute:'2-digit'}):esc(g.statusText))+'</div>';
+    :'<div class="fx-status">'+(g.startTime?new Date(g.startTime).toLocaleString('he-IL',{weekday:'long',hour:'2-digit',minute:'2-digit',timeZone:TZ}):esc(g.statusText))+'</div>';
   const mid=g.started?(g.home.score??0)+' - '+(g.away.score??0):'VS';
   return '<div class="glass fx-hero"><div class="fx-comp">'+esc(g.competition)+'</div>'+
     '<div class="fx-row">'+
@@ -1008,31 +1128,35 @@ document.addEventListener('click',e=>{
 
 async function tick(){
   const p=await fetchTodayGames();
-  renderStrip(document.getElementById('live-strip'),pickForStrip(p.games));
-  renderFull(document.getElementById('results-full'),p.games);
+  lastTodayGames=p.games||[];
+  applyHomeFilter();
+  if(resultsOff===0) renderFull(document.getElementById('results-full'),p.games);
   featuredGame=pickFeatured(p.games);
   renderFeaturedBanner();
   if(document.getElementById('page-featured').classList.contains('visible'))loadFeatured();
   stampUpdated(p);
 }
-tick();
+renderHomeChips();
+renderFavBar();
+tick().then(()=>bootFromHash());
 setInterval(()=>{if(!document.hidden)tick()},POLL_MS);
 
 /* ===================================================
    דף יומן — שבוע קדימה, מקובץ לפי ימים + חיפוש קבוצה
    =================================================== */
 let calGames=null,calDay=0;
-function dayKey(dt){const d=new Date(dt);return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()}
+function dayKey(dt){return new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(dt))}
 function renderDayStrip(){
   const strip=document.getElementById('day-strip');
   const liveDays=new Set((calGames||[]).filter(g=>g.isLive&&g.startTime).map(g=>dayKey(g.startTime)));
   let out='';
   for(let i=0;i<14;i++){
-    const d=new Date();d.setDate(d.getDate()+i);
+    const [y,m,dd]=jerYmd(i).split('-').map(Number);
+    const d=new Date(y,m-1,dd,12);
     const dw=i===0?'היום':i===1?'מחר':d.toLocaleDateString('he-IL',{weekday:'short'});
     out+='<button class="day-chip'+(i===calDay?' active':'')+'" data-day="'+i+'">'+
-      (liveDays.has(dayKey(d))?'<span class="live-mark"></span>':'')+
-      '<div class="dw">'+dw+'</div><div class="dn">'+d.getDate()+'</div>'+
+      (liveDays.has(jerYmd(i))?'<span class="live-mark"></span>':'')+
+      '<div class="dw">'+dw+'</div><div class="dn">'+dd+'</div>'+
       '<div class="dm">'+d.toLocaleDateString('he-IL',{month:'short'})+'</div></button>';
   }
   strip.innerHTML=out;
@@ -1044,10 +1168,12 @@ function renderCalendar(){
   const box=document.getElementById('calendar-list');
   const q=(document.getElementById('cal-search').value||'').trim();
   if(!calGames){box.innerHTML='<div class="glass state-msg"><div class="big">\u{1F4C5}</div>לוח המשחקים לא זמין כרגע — ננסה שוב אוטומטית</div>';return}
-  const target=new Date();target.setDate(target.getDate()+calDay);
-  const tKey=dayKey(target);
+  const tKey=jerYmd(calDay);
   let games=calGames.filter(g=>g.startTime&&dayKey(g.startTime)===tKey);
-  if(q)games=games.filter(g=>g.home.name.includes(q)||g.away.name.includes(q));
+  if(q){
+    const n=q.toLowerCase();
+    games=games.filter(g=>(g.home.name||'').toLowerCase().includes(n)||(g.away.name||'').toLowerCase().includes(n));
+  }
   if(!games.length){
     if(!fetchedDays.has(calDay)){
       box.innerHTML='<div class="glass state-msg"><div class="big">⏱</div>טוען את משחקי היום הזה…</div>';
@@ -1063,7 +1189,7 @@ function renderCalendar(){
   box.innerHTML=[...byComp.entries()].sort((a,b)=>compWeight(b[0])-compWeight(a[0])).map(([comp,list])=>
     '<section class="glass league-group"><div class="league-header '+(isIsraeli(comp)?'israel':'')+'"><span class="flag">'+(isIsraeli(comp)?'\u{1F1EE}\u{1F1F1}':'\u{1F3C6}')+'</span><span>'+esc(comp)+'</span></div>'+
     list.sort((a,b)=>new Date(a.startTime)-new Date(b.startTime)).map(g=>{
-      const t=g.startTime?new Date(g.startTime).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):'';
+      const t=g.startTime?new Date(g.startTime).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:TZ}):'';
       return '<div class="game-row"><div class="home t">'+teamBtn(g.home)+'</div>'+
         '<button class="game-center match-open" data-gid="'+g.id+'">'+(g.started
           ?'<div class="score">'+(g.home.score??0)+' - '+(g.away.score??0)+'</div>'
@@ -1108,8 +1234,10 @@ const CHAMPIONS={
   'ליגת האלופות':[['2024/25','פ.ס.ז'],['2023/24','ריאל מדריד'],['2022/23','מנצ\'סטר סיטי'],['2021/22','ריאל מדריד'],['2020/21','צ\'לסי'],['2019/20','באיירן מינכן'],['2018/19','ליברפול'],['2017/18','ריאל מדריד'],['2016/17','ריאל מדריד'],['2015/16','ריאל מדריד']],
 };
 function findChampions(leagueName){
+  const aliases={'סרייה א׳':'סריה א','סריה א':'סריה א','ארדיוויזי':'אירדיוויזיה'};
+  const n=aliases[leagueName]||leagueName||'';
   for(const key of Object.keys(CHAMPIONS)){
-    if(leagueName.includes(key)||key.includes(leagueName))return{key,list:CHAMPIONS[key]};
+    if(n.includes(key)||key.includes(n)||(leagueName||'').includes(key)||key.includes(leagueName||''))return{key,list:CHAMPIONS[key]};
   }
   return null;
 }
@@ -1157,36 +1285,41 @@ async function loadTopScorers(compId,leagueName){
     '</section>';
 }
 let statsLoadedOnce=false;
-function chipHtml(name,active){
-  return '<button class="glass" data-comp="'+esc(name)+'" style="flex-shrink:0;padding:8px 14px;border:none;cursor:pointer;font-family:inherit;font-size:.8rem;font-weight:700;color:'+(active?'var(--bg-base)':'var(--text)')+';background:'+(active?'var(--gold)':'var(--glass)')+'">'+esc(name)+'</button>';
+function chipHtml(id,name,active){
+  return '<button class="chip'+(active?' on':'')+'" data-id="'+id+'">'+esc(name)+'</button>';
 }
-async function loadStats(selectedName){
+async function loadStats(selectedId){
   const chipsBox=document.getElementById('league-chips');
   const box=document.getElementById('standings-box');
-  if(!compIds.size)await fetchGamesRange(-2,13); /* לגלות את כל הליגות */
-  if(!compIds.size){
-    box.innerHTML='<div class="glass state-msg"><div class="big">📊</div>לא הצלחתי לגלות ליגות כרגע — הטבלאות יופיעו ברגע שהחיבור למקור יחזור</div>';
-    return;
-  }
-  const names=[...compIds.keys()].sort((a,b)=>isIsraeli(b)-isIsraeli(a));
-  if(!selectedName)selectedName=names[0];
-  chipsBox.innerHTML=names.map(n=>chipHtml(n,n===selectedName)).join('');
-  chipsBox.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>loadStats(b.dataset.comp)));
-  box.innerHTML='<div class="glass state-msg"><div class="big">⏱</div>טוען את טבלת '+esc(selectedName)+'…</div>';
-  const rows=await fetchStandings(compIds.get(selectedName));
+  const list=Object.entries(LEAGUES).map(([id,m])=>({id:+id,...m})).sort((a,b)=>b.rank-a.rank);
+  if(!selectedId) selectedId=42;
+  chipsBox.innerHTML=list.map(l=>chipHtml(l.id,l.flag+' '+l.name,l.id===+selectedId)).join('');
+  chipsBox.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>loadStats(+b.dataset.id)));
+  const meta=LEAGUES[selectedId]||{name:'ליגה',flag:'🏆',group:''};
+  box.innerHTML='<div class="glass state-msg"><div class="big">⏱</div>טוען את טבלת '+esc(meta.name)+'…</div>';
+  const rows=await fetchStandings(selectedId);
   if(!rows||!rows.length){
-    box.innerHTML='<div class="glass state-msg"><div class="big">📊</div>אין טבלה זמינה עבור '+esc(selectedName)+' (ייתכן שזה מפעל גביע ללא טבלה)</div>';
+    box.innerHTML='<div class="glass state-msg"><div class="big">📊</div>אין טבלה זמינה עבור '+esc(meta.name)+' (ייתכן שזה מפעל גביע ללא טבלה)</div>';
     document.getElementById('d3-chart-wrap').style.display='none';
     return;
   }
-  box.innerHTML='<section class="glass league-group"><div class="league-header '+(isIsraeli(selectedName)?'israel':'')+'">'+
-    '<span class="flag">'+(isIsraeli(selectedName)?'🇮🇱':'🏆')+'</span><span>'+esc(selectedName)+'</span></div>'+
+  const formHtml=f=>{
+    if(!f)return'';
+    const s=Array.isArray(f)?f.join(''):String(f);
+    return s.slice(0,5).split('').map(ch=>{
+      const u=ch.toUpperCase();
+      const col=u==='W'||u==='נ'?'#2ECC71':u==='L'||u==='ה'?'#E74C3C':'#93A1B5';
+      return '<span class="form-d" style="background:'+col+';color:#0A0E14">'+(u==='W'?'נ':u==='L'?'ה':u==='D'?'ת':esc(u))+'</span>';
+    }).join('');
+  };
+  box.innerHTML='<section class="glass league-group"><div class="league-header '+(meta.group==='il'?'israel':'')+'">'+
+    '<span class="flag">'+meta.flag+'</span><span>'+esc(meta.name)+'</span></div>'+
     '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem;min-width:430px">'+
     '<thead><tr style="color:var(--text-dim);font-size:.68rem"><th style="padding:8px 10px;text-align:right">#</th><th style="text-align:right">קבוצה</th>'+
     '<th>מש׳</th><th>נצ׳</th><th>תיקו</th><th>הפ׳</th><th>שערים</th><th style="padding-inline:10px">נק׳</th></tr></thead><tbody>'+
     rows.map((r,i)=>'<tr style="border-top:1px solid rgba(242,244,248,.05);'+(i<3?'background:rgba(46,204,113,.06)':'')+(i>=rows.length-2?'background:rgba(231,76,60,.06)':'')+'">'+
       '<td style="padding:9px 10px;color:var(--text-dim)">'+r.pos+'</td>'+
-      '<td style="font-weight:600">'+esc(r.name)+'</td>'+
+      '<td><button class="stand-team team-open" data-tid="'+(r.id||'')+'" data-tname="'+esc(r.name)+'">'+logoImg(r.id,'tlogo')+'<span>'+esc(r.name)+'</span>'+formHtml(r.form)+'</button></td>'+
       '<td style="text-align:center">'+r.played+'</td><td style="text-align:center">'+r.won+'</td>'+
       '<td style="text-align:center">'+r.drawn+'</td><td style="text-align:center">'+r.lost+'</td>'+
       '<td style="text-align:center;direction:ltr">'+r.gf+':'+r.ga+'</td>'+
@@ -1194,26 +1327,27 @@ async function loadStats(selectedName){
     '</tbody></table></div></section>';
   drawPointsChart(rows);
   const ch=document.getElementById('champions-box');
-  if(ch)ch.innerHTML=championsHtml(selectedName);
-  loadTopScorers(compIds.get(selectedName),selectedName);
+  if(ch)ch.innerHTML=championsHtml(meta.name);
+  loadTopScorers(selectedId, meta.name);
 }
 function drawPointsChart(rows){
   const wrap=document.getElementById('d3-chart-wrap');
   if(typeof d3==='undefined'){wrap.style.display='none';return}
+  const data=rows.slice(0,14);
+  const max=Math.max(0,...data.map(d=>Number(d.points)||0));
+  if(!max){wrap.style.display='none';return}
   wrap.style.display='block';
   const el=document.getElementById('d3-chart');
   el.innerHTML='';
-  const data=rows.slice(0,14);
   const w=Math.max(el.clientWidth-20,320),barH=22,gap=6,h=data.length*(barH+gap);
-  const max=d3.max(data,d=>d.points)||1;
   const svg=d3.select(el).append('svg').attr('width',w).attr('height',h);
-  const x=d3.scaleLinear().domain([0,max]).range([0,w-150]);
+  const x=d3.scaleLinear().domain([0,max]).range([0,Math.max(40,w-150)]);
   const g=svg.selectAll('g').data(data).join('g')
     .attr('transform',(d,i)=>'translate(0,'+i*(barH+gap)+')');
   g.append('rect').attr('x',140).attr('height',barH).attr('rx',5)
     .attr('fill',(d,i)=>i<3?'#2ECC71':i>=data.length-2?'#E74C3C':'#F5C518')
     .attr('opacity',.85).attr('width',0)
-    .transition().duration(900).delay((d,i)=>i*60).attr('width',d=>x(d.points));
+    .transition().duration(900).delay((d,i)=>i*60).attr('width',d=>Math.max(0,x(d.points)));
   g.append('text').attr('x',134).attr('y',barH/2+4).attr('text-anchor','end')
     .attr('fill','#F2F4F8').attr('font-size','11px').attr('font-family','Heebo')
     .text(d=>d.name.length>18?d.name.slice(0,17)+'…':d.name);
@@ -1223,13 +1357,10 @@ function drawPointsChart(rows){
 }
 
 /* ===================================================
-   כותרות מרכזיות — RSS חי ממקורות ספורט
+   כותרות מרכזיות — RSS דרך rss2json (עוקף CORS)
    =================================================== */
 const NEWS_FEEDS=[
   {name:'וואלה ספורט',url:'https://rss.walla.co.il/feed/156'},
-  {name:'ספורט 5',url:'https://www.sport5.co.il/rss.aspx?FolderID=64'},
-  {name:'כאן חדשות',url:'https://www.kan.org.il/rss/sport.xml'},
-  {name:'Sky Sports',url:'https://www.skysports.com/rss/12040'},
   {name:'BBC Sport',url:'https://feeds.bbci.co.uk/sport/football/rss.xml'},
 ];
 function timeAgo(d){
@@ -1239,24 +1370,51 @@ function timeAgo(d){
   const h=Math.round(m/60);if(h<24)return'לפני '+h+' שע׳';
   return'לפני '+Math.round(h/24)+' ימים';
 }
-async function loadHeadlines(){
-  const box=document.getElementById('headlines');
-  const items=[];
-  for(const feed of NEWS_FEEDS){
-    if(items.length>=10)break;
-    const xml=await fetchText(feed.url);
-    if(!xml)continue;
+async function rssItems(feed){
+  const parseXml=xml=>{
+    const doc=new DOMParser().parseFromString(xml,'text/xml');
+    const out=[];
+    doc.querySelectorAll('item').forEach((it,i)=>{
+      if(i>=4)return;
+      const title=(it.querySelector('title')||{}).textContent||'';
+      const link=(it.querySelector('link')||{}).textContent||'#';
+      const pub=(it.querySelector('pubDate')||{}).textContent;
+      if(title.trim())out.push({src:feed.name,title:title.trim(),link:link.trim(),date:pub?new Date(pub):null});
+    });
+    return out;
+  };
+  const timed=(url,ms)=>{
+    const ctrl=new AbortController();
+    const t=setTimeout(()=>ctrl.abort(),ms);
+    return fetch(url,{signal:ctrl.signal}).finally(()=>clearTimeout(t));
+  };
+  try{
+    const r=await timed('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(feed.url),7000);
+    const j=await r.json();
+    if(j&&j.status==='ok'&&Array.isArray(j.items)){
+      return j.items.filter(it=>it.title).slice(0,4).map(it=>({
+        src:feed.name,title:it.title.trim(),link:it.link||it.guid||'#',date:it.pubDate?new Date(it.pubDate):null
+      }));
+    }
+  }catch(e){}
+  for(const proxy of [
+    u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),
+    u=>'https://corsproxy.io/?url='+encodeURIComponent(u)
+  ]){
     try{
-      const doc=new DOMParser().parseFromString(xml,'text/xml');
-      doc.querySelectorAll('item').forEach((it,i)=>{
-        if(i>=4)return;
-        const title=(it.querySelector('title')||{}).textContent||'';
-        const link=(it.querySelector('link')||{}).textContent||'#';
-        const pub=(it.querySelector('pubDate')||{}).textContent;
-        if(title.trim())items.push({src:feed.name,title:title.trim(),link:link.trim(),date:pub?new Date(pub):null});
-      });
+      const r=await timed(proxy(feed.url),7000);
+      if(!r.ok)continue;
+      const xml=await r.text();
+      const out=parseXml(xml);
+      if(out.length)return out;
     }catch(e){}
   }
+  return [];
+}
+async function loadHeadlines(){
+  const box=document.getElementById('headlines');
+  const batches=await Promise.all(NEWS_FEEDS.map(rssItems));
+  const items=batches.flat();
   if(!items.length){
     box.innerHTML='<div class="glass state-msg"><div class="big">📰</div>הכותרות לא זמינות כרגע — ננסה שוב אוטומטית בעוד כמה דקות</div>';
     return;
@@ -1271,111 +1429,22 @@ async function loadHeadlines(){
 loadHeadlines();
 setInterval(()=>{if(!document.hidden)loadHeadlines()},10*60*1000);
 
-/* ===================================================
-   דף עדכונים — מבזקים חיים מ-RSS + כרטיסי הכתבים
-   (הטמעות X נחסמות לרוב הגולשים — לכן לא תלויים בהן)
-   =================================================== */
+/* כתבים — קיצורי דרך בלבד (בלי דף עדכונים נפרד) */
 const TW_ACCOUNTS=[
-  {handle:'FabrizioRomano',label:'פבריציו רומאנו',desc:'עסקאות והעברות — Here we go!'},
-  {handle:'David_Ornstein',label:'דיוויד אורנשטיין',desc:'הסקופים של The Athletic'},
-  {handle:'TheAthleticFC',label:'The Athletic FC',desc:'כתבות עומק וחדשות'},
-  {handle:'premierleague',label:'פרמייר ליג',desc:'הערוץ הרשמי'},
-  {handle:'ChampionsLeague',label:'ליגת האלופות',desc:'הערוץ הרשמי'},
-  {handle:'sport5il',label:'ספורט 5',desc:'חדשות הספורט של ישראל'},
-  {handle:'oneco_il',label:'ONE',desc:'אתר הספורט של ישראל'},
+  {handle:'FabrizioRomano',label:'פבריציו רומאנו'},
+  {handle:'David_Ornstein',label:'דיוויד אורנשטיין'},
+  {handle:'TheAthleticFC',label:'The Athletic FC'},
+  {handle:'sport5il',label:'ספורט 5'},
+  {handle:'oneco_il',label:'ONE'},
 ];
-const UPDATE_FEEDS=[
-  {name:'וואלה ספורט',url:'https://rss.walla.co.il/feed/156'},
-  {name:'ספורט 5',url:'https://www.sport5.co.il/rss.aspx?FolderID=64'},
-  {name:'Sky Sports',url:'https://www.skysports.com/rss/12040'},
-  {name:'BBC Sport',url:'https://feeds.bbci.co.uk/sport/football/rss.xml'},
-];
-/* תרגום חינמי לעברית (MyMemory) עם מטמון מקומי */
-const HEB=/[\u0590-\u05FF]/;
-const trCache=JSON.parse(localStorage.getItem('sportbb_tr')||'{}');
-async function toHebrew(text){
-  if(!text||HEB.test(text))return{t:text,translated:false};
-  const key=text.slice(0,180);
-  if(trCache[key])return{t:trCache[key],translated:true};
-  try{
-    const res=await fetch('https://api.mymemory.translated.net/get?q='+encodeURIComponent(key)+'&langpair=en|he');
-    const data=await res.json();
-    const tr=data&&data.responseData&&data.responseData.translatedText;
-    if(tr&&!/QUERY LENGTH|INVALID|MYMEMORY WARNING/i.test(tr)){
-      trCache[key]=tr;
-      try{localStorage.setItem('sportbb_tr',JSON.stringify(trCache))}catch{}
-      return{t:tr,translated:true};
-    }
-  }catch(e){}
-  return{t:text,translated:false};
-}
-let updatesLoaded=false;
-async function loadUpdates(){
-  if(updatesLoaded)return;
-  updatesLoaded=true;
+function loadReporterChips(){
   const chips=document.getElementById('tw-chips');
-  const feed=document.getElementById('tw-feed');
-  /* צ'יפים = קיצורי דרך לכתבים ב-X */
+  if(!chips)return;
   chips.innerHTML=TW_ACCOUNTS.map(a=>
-    '<a class="glass" href="https://x.com/'+a.handle+'" target="_blank" rel="noopener" style="flex-shrink:0;padding:8px 14px;text-decoration:none;font-size:.8rem;font-weight:700;color:var(--text)">'+esc(a.label)+' ↗</a>').join('');
-  feed.innerHTML='<div class="glass state-msg"><div class="big">⚡</div>טוען מבזקים…</div>';
-  /* מבזקים חיים */
-  const items=[];
-  /* NewsNow — אגרגטור הכדורגל הגדול בעולם */
-  const nn=await fetchText('https://www.newsnow.co.uk/h/Sport/Football');
-  if(nn){
-    const re=/<a[^>]*class="[^"]*hll[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-    let m,count=0;
-    while((m=re.exec(nn))&&count<8){
-      const title=m[2].replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"').trim();
-      let link=m[1];
-      if(link.startsWith('/'))link='https://www.newsnow.co.uk'+link;
-      if(title&&title.length>15){items.push({src:'NewsNow',title,link,date:new Date()});count++}
-    }
-  }
-  for(const f of UPDATE_FEEDS){
-    const xml=await fetchText(f.url);
-    if(!xml)continue;
-    try{
-      const doc=new DOMParser().parseFromString(xml,'text/xml');
-      doc.querySelectorAll('item').forEach((it,i)=>{
-        if(i>=6)return;
-        const title=((it.querySelector('title')||{}).textContent||'').trim();
-        const link=((it.querySelector('link')||{}).textContent||'#').trim();
-        const pub=(it.querySelector('pubDate')||{}).textContent;
-        if(title)items.push({src:f.name,title,link,date:pub?new Date(pub):null});
-      });
-    }catch(e){}
-  }
-  items.sort((a,b)=>(b.date||0)-(a.date||0));
-  const top=items.slice(0,18);
-  feed.innerHTML='<div class="glass state-msg"><div class="big">🌐</div>מתרגם מבזקים לעברית…</div>';
-  for(const it of top){
-    const r=await toHebrew(it.title);
-    it.display=r.t;it.translated=r.translated;
-  }
-  const cards=top.map(it=>
-    '<a class="glass headline-card" style="display:block;margin-bottom:10px" href="'+esc(it.link)+'" target="_blank" rel="noopener">'+
-    '<div class="src">⚡ '+esc(it.src)+(it.translated?' · תורגם אוטומטית':'')+'</div>'+
-    '<div class="title">'+esc(it.display||it.title)+'</div>'+
-    '<div class="time">'+timeAgo(it.date)+(it.translated?' · לחץ למקור באנגלית':'')+'</div></a>').join('');
-  const reporterCards='<div class="pos-title" style="padding-inline:2px">📣 הכתבים החמים ב-X</div>'+
-    TW_ACCOUNTS.map(a=>
-    '<a class="glass headline-card" style="display:block;margin-bottom:10px" href="https://x.com/'+a.handle+'" target="_blank" rel="noopener">'+
-    '<div class="src">@'+a.handle+'</div>'+
-    '<div class="title">'+esc(a.label)+'</div>'+
-    '<div class="time">'+esc(a.desc)+' ↗</div></a>').join('');
-  feed.innerHTML=(cards||'<div class="glass state-msg"><div class="big">⚡</div>המבזקים לא זמינים כרגע — ננסה שוב אוטומטית</div>')+reporterCards;
+    '<a class="chip" href="https://x.com/'+a.handle+'" target="_blank" rel="noopener" style="text-decoration:none">'+esc(a.label)+' ↗</a>'
+  ).join('');
 }
-
-/* ===== טעינה עצלה: כל דף נטען בכניסה ראשונה ===== */
-const pageLoaders={calendar:loadCalendar,stats:()=>{if(!statsLoadedOnce){statsLoadedOnce=true;loadStats()}},updates:loadUpdates};
-const origShow=showPage;
-showPage=function(name){origShow(name);if(name==='featured')loadFeatured();else if(pageLoaders[name]){const f=pageLoaders[name];pageLoaders[name]=null;if(f)f()}};
-document.querySelectorAll('.bottom-nav button').forEach(b=>{
-  b.replaceWith(b.cloneNode(true));
-});
-document.querySelectorAll('.bottom-nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
+loadReporterChips();
 
 /* ===== PWA: רישום Service Worker (רק באתר אמיתי) ===== */
 if('serviceWorker' in navigator&&location.protocol==='https:'){
