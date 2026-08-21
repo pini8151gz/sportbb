@@ -1,0 +1,14 @@
+{
+  "name": "ספורט BB",
+  "short_name": "ספורט BB",
+  "description": "תוצאות כדורגל בזמן אמת — ליגת העל וכל הליגות הבכירות",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0A0E14",
+  "theme_color": "#0A0E14",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
