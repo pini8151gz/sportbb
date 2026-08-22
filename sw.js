@@ -1,6 +1,6 @@
 /* ספורט BB — שלד network-first כדי שלא יישאר גרסה ישנה אחרי עדכון */
-const CACHE='sportbb-v4';
-const SHELL=['./','./index.html','./manifest.json','./icon.png','./icon-192.png','./favicon-32.png','./og.jpg'];
+const CACHE='sportbb-v5';
+const SHELL=['./','./index.html','./manifest.json','./icon.png','./icon-192.png','./favicon-32.png','./og.jpg','./deco-player.png','./deco-board.png'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL).catch(()=>{})).then(()=>self.skipWaiting()));
 });
@@ -10,7 +10,6 @@ self.addEventListener('activate',e=>{
 self.addEventListener('fetch',e=>{
   const url=new URL(e.request.url);
   if(url.origin!==location.origin)return;
-  /* HTML תמיד מהרשת; נכשל → מטמון. שאר השלד — מטמון עם רענון ברקע */
   if(e.request.mode==='navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/')){
     e.respondWith(fetch(e.request).then(r=>{
       const copy=r.clone();

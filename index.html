@@ -3,25 +3,25 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0A0E14">
+<meta name="theme-color" content="#05070A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ספורט BB">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="description" content="ספורט BB — תוצאות כדורגל בזמן אמת, ליגת העל הישראלית וכל הליגות הבכירות">
 <meta name="robots" content="index,follow">
-<link rel="canonical" href="https://varied-split-na4h9x5.shipstatic.com/">
+<link rel="canonical" href="https://pure-portal-64m5xh3.shipstatic.com/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="he_IL">
 <meta property="og:title" content="ספורט BB | הבית של הכדורגל">
 <meta property="og:description" content="תוצאות חיות — ליגת העל, פרמייר ליג, לה ליגה וליגת האלופות">
-<meta property="og:image" content="https://varied-split-na4h9x5.shipstatic.com/og.jpg">
+<meta property="og:image" content="https://pure-portal-64m5xh3.shipstatic.com/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="ספורט BB | הבית של הכדורגל">
 <meta name="twitter:description" content="תוצאות כדורגל בזמן אמת">
-<meta name="twitter:image" content="https://varied-split-na4h9x5.shipstatic.com/og.jpg">
+<meta name="twitter:image" content="https://pure-portal-64m5xh3.shipstatic.com/og.jpg">
 <title>ספורט BB | הבית של הכדורגל</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,58 +31,324 @@
 <link rel="apple-touch-icon" href="apple-touch.png">
 <script src="https://cdn.jsdelivr.net/npm/d3@7" defer></script>
 <style>
-:root{--bg-base:#0A0E14;--bg-panel:#101B2D;--gold:#F5C518;--green:#2ECC71;--red:#E74C3C;--text:#F2F4F8;--text-dim:#93A1B5;--glass:rgba(16,27,45,.62);--overlay-top:rgba(10,14,20,.72);--overlay-bottom:rgba(10,14,20,.92);--radius:14px;--nav-height:64px}
+:root{
+  --bg:#05070A;
+  --bg-panel:#0E1624;
+  --bg-card:#101A28;
+  --lime:#C4FF2A;
+  --gold:#F5C518;
+  --green:#2ECC71;
+  --red:#E74C3C;
+  --text:#F4F6F8;
+  --text-dim:#8B98A8;
+  --border:rgba(244,246,248,.08);
+  --radius:18px;
+  --radius-card:22px;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
 *{margin:0;padding:0;box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{font-family:'Heebo',sans-serif;background:var(--bg-base);color:var(--text);direction:rtl;min-height:100dvh;padding-bottom:calc(64px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased;overflow-x:hidden}
-h1,h2,h3{font-family:'Frank Ruhl Libre',serif}
-.live-zone{position:relative;overflow:hidden;isolation:isolate}
-.live-zone .zone-bg{position:absolute;inset:0;z-index:-2;overflow:hidden}
-.live-zone .zone-bg img,.live-zone .zone-bg video{width:100%;height:100%;object-fit:cover;filter:saturate(.85);transition:opacity 1.2s ease}
-.live-zone .zone-bg .bg-frame{position:absolute;inset:0}
-.live-zone .zone-bg .bg-frame.fade-out{opacity:0}
-.live-zone::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,var(--overlay-top),var(--overlay-bottom));pointer-events:none}
-/* שלושה רקעים כדורגליים מצוירים בקוד */
-.zone-bg.fallback{animation:drift 18s ease-in-out infinite;position:relative}
-.zone-bg.fallback::after{content:'';position:absolute;inset:-30%;background:conic-gradient(from 0deg at 50% -20%,transparent 40%,rgba(245,197,24,.06) 50%,transparent 60%);animation:sweep 9s linear infinite}
-@keyframes sweep{to{transform:rotate(360deg)}}
-/* מגרש: פסי דשא מכוסח + קו אמצע ועיגול */
-.zone-bg.fallback.f-hero{background:
-  radial-gradient(circle at 50% 46%, rgba(242,244,248,.07) 0 2px, transparent 3px),
-  radial-gradient(circle at 50% 46%, transparent 52px, rgba(242,244,248,.06) 53px 55px, transparent 56px),
-  linear-gradient(rgba(242,244,248,.06), rgba(242,244,248,.06)) 50% 46%/100% 2px no-repeat,
-  repeating-linear-gradient(90deg,#0C1A12 0 64px,#0F2318 64px 128px)}
-/* אצטדיון לילה: זרקורים זהובים על יציע כהה */
-.zone-bg.fallback.f-content{background:
-  radial-gradient(ellipse 220px 120px at 15% 0%, rgba(245,197,24,.13), transparent 70%),
-  radial-gradient(ellipse 220px 120px at 85% 0%, rgba(245,197,24,.11), transparent 70%),
-  radial-gradient(ellipse 320px 160px at 50% 110%, rgba(46,204,113,.08), transparent 70%),
-  repeating-linear-gradient(0deg,#0A0E14 0 7px,#0D1420 7px 14px)}
-/* לוח טקטיקה: רשת מהלכים וחיצים */
-.zone-bg.fallback.f-ambient{background:
-  radial-gradient(circle at 24% 34%, rgba(245,197,24,.15) 0 4px, transparent 5px),
-  radial-gradient(circle at 62% 60%, rgba(245,197,24,.13) 0 4px, transparent 5px),
-  radial-gradient(circle at 80% 25%, rgba(242,244,248,.1) 0 4px, transparent 5px),
-  repeating-linear-gradient(0deg, transparent 0 39px, rgba(242,244,248,.045) 39px 40px),
-  repeating-linear-gradient(90deg, transparent 0 39px, rgba(242,244,248,.045) 39px 40px),
-  linear-gradient(150deg,#0A1018,#0E1826)}
-@keyframes drift{0%,100%{background-position:0 0}50%{background-position:26px 14px}}
-/* לוגו קבוצה */
-.tlogo{width:22px;height:22px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
-.team-open{display:flex;align-items:center;gap:7px;background:none;border:none;cursor:pointer;color:var(--text);font-family:inherit;font-size:.86rem;font-weight:600;padding:0;max-width:100%;text-align:inherit}
+html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased}
+body{
+  font-family:'Heebo',sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  direction:rtl;
+  min-height:100dvh;
+  padding-bottom:calc(72px + env(safe-area-inset-bottom));
+  overflow-x:hidden;
+}
+h1,h2,h3{font-family:'Heebo',sans-serif;font-weight:800;text-wrap:balance}
+button,a,[role="button"]{cursor:pointer}
+:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+
+/* ---------- Header: lime wordmark + date ---------- */
+header.site-header{
+  padding:10px 16px 12px;
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:10px;
+  position:relative;
+  min-height:78px;
+  border-bottom:4px solid var(--lime);
+  background:var(--bg);
+  z-index:40;
+}
+.logo{display:flex;align-items:baseline;gap:8px;text-decoration:none;color:var(--lime);line-height:.9;position:relative;padding-left:16px}
+.logo::before{
+  content:'';
+  position:absolute;
+  left:0;top:-12px;bottom:-16px;
+  width:6px;
+  background:var(--lime);
+}
+.logo .bb{
+  font-family:'Rubik Mono One',sans-serif;
+  font-size:2.35rem;
+  color:var(--lime);
+  letter-spacing:-2px;
+}
+.logo .sport{
+  font-family:'Heebo',sans-serif;
+  font-weight:800;
+  font-size:2.55rem;
+  color:var(--lime);
+  letter-spacing:-1.5px;
+}
+.header-date{
+  font-size:.8rem;
+  color:var(--text);
+  text-align:left;
+  line-height:1.3;
+  font-weight:800;
+  z-index:1;
+  max-width:42%;
+}
+.header-date .hd-day{font-size:.84rem}
+.header-date .hd-full{color:var(--text);font-weight:700;font-size:.72rem;opacity:.85}
+
+/* hide old stadium overlays — mockup is clean black */
+.live-zone{position:relative}
+.live-zone .zone-bg,.live-zone::after{display:none!important}
+
+/* ---------- Chips ---------- */
+.filter-chips{
+  display:flex;gap:8px;overflow-x:auto;
+  padding:12px 16px 8px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  position:sticky;top:0;z-index:30;background:var(--bg);
+}
+.filter-chips::-webkit-scrollbar{display:none}
+.chip{
+  flex-shrink:0;
+  padding:9px 16px;
+  border:1px solid var(--border);
+  cursor:pointer;
+  font-family:inherit;
+  font-size:.8rem;
+  font-weight:700;
+  border-radius:999px;
+  background:var(--bg-card);
+  color:var(--text);
+  min-height:40px;
+  transition:transform .15s var(--ease),background .15s;
+}
+.chip:active{transform:scale(.96)}
+.chip.on{background:var(--gold);color:#0A0E14;border-color:var(--gold)}
+
+.fav-bar{display:flex;gap:8px;overflow-x:auto;padding:0 16px 6px;scrollbar-width:none}
+.fav-bar:empty{display:none}
+.fav-pill{display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:rgba(196,255,42,.1);border:1px solid rgba(196,255,42,.28);color:var(--text);font-size:.78rem;font-weight:700;white-space:nowrap;cursor:pointer;font-family:inherit}
+.star-btn{background:none;border:none;cursor:pointer;color:var(--text-dim);font-size:1.15rem;padding:4px 8px;line-height:1}
+.star-btn.on{color:var(--gold)}
+
+/* ---------- Live strip + match tiles ---------- */
+.live-strip-wrap{padding:4px 0 8px;position:relative}
+.strip-title{display:flex;align-items:center;gap:8px;padding:6px 16px 10px;font-size:.95rem;font-weight:800}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--red);animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(231,76,60,.55)}50%{box-shadow:0 0 0 7px rgba(231,76,60,0)}}
+.live-strip{display:flex;gap:12px;overflow-x:auto;padding:2px 16px 18px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.live-strip::-webkit-scrollbar{display:none}
+.match-card{
+  min-width:212px;max-width:240px;
+  scroll-snap-align:start;
+  padding:14px 14px 12px;
+  flex-shrink:0;
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:var(--radius-card);
+}
+.match-card .comp-name{font-size:.68rem;color:var(--text-dim);margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.open-badge{background:var(--lime);color:#0A0E14;font-size:.58rem;font-weight:800;padding:2px 7px;border-radius:999px;letter-spacing:.02em}
+.match-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.score-flip{
+  font-family:'Rubik Mono One',monospace;
+  font-size:1rem;
+  min-width:34px;
+  text-align:center;
+  background:#070B12;
+  border-radius:8px;
+  padding:5px 8px;
+  direction:ltr;
+  font-variant-numeric:tabular-nums;
+  border:1px solid var(--border);
+}
+.score-flip.flipping{animation:flip .6s ease}
+@keyframes flip{0%{transform:rotateX(0)}50%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
+.match-status{
+  margin-top:8px;
+  font-size:.78rem;
+  font-weight:700;
+  text-align:center;
+  border-radius:12px;
+  padding:8px 10px;
+  background:#0A1018;
+  color:var(--text);
+  width:100%;
+  border:none;
+  font-family:inherit;
+}
+.match-status.live{background:rgba(231,76,60,.18);color:#FF8A7A}
+.match-status.done{background:rgba(46,204,113,.14);color:var(--green)}
+.card-open{background:none;border:none;padding:0;width:100%;cursor:pointer;color:inherit;font-family:inherit}
+.card-open .match-status{display:block}
+
+/* logos / teams */
+.tlogo{width:24px;height:24px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.team-open{display:flex;align-items:center;gap:8px;background:none;border:none;cursor:pointer;color:var(--text);font-family:inherit;font-size:.86rem;font-weight:700;padding:0;max-width:100%;text-align:inherit}
 .team-open span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .team-open.winner span{color:var(--gold)}
 .game-row .home .team-open{flex-direction:row}
 .game-row .away .team-open{flex-direction:row-reverse;margin-inline-start:auto}
-/* מודאל דף קבוצה */
-.team-modal{position:fixed;inset:0;z-index:100;display:none;flex-direction:column;background:rgba(6,9,14,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+
+/* deco illustrations */
+.deco{position:absolute;pointer-events:none;user-select:none;z-index:3}
+.deco-player{left:-18px;bottom:-6px;height:124px;width:auto;opacity:.95}
+.deco-board{left:6px;top:-6px;height:84px;width:auto;transform:rotate(-12deg)}
+.section-head{position:relative;padding-inline-end:96px}
+
+/* ---------- Featured ---------- */
+.featured-banner{
+  margin:4px 16px 16px;
+  padding:14px 16px;
+  display:flex;align-items:center;gap:12px;
+  cursor:pointer;
+  border:1px solid rgba(245,197,24,.32);
+  background:var(--bg-card);
+  border-radius:var(--radius-card);
+  position:relative;overflow:hidden;
+}
+.featured-banner .fb-star{font-size:1.45rem;color:var(--gold);filter:drop-shadow(0 0 8px rgba(245,197,24,.45))}
+.featured-banner .fb-teams{flex:1;min-width:0}
+.featured-banner .fb-title{font-size:.68rem;color:var(--gold);font-weight:800;margin-bottom:4px}
+.featured-banner .fb-line{display:flex;align-items:center;gap:8px;font-size:.92rem;font-weight:700}
+.featured-banner .fb-line img{width:22px;height:22px;object-fit:contain}
+.featured-banner .fb-vs{color:var(--text-dim);font-size:.75rem}
+.featured-banner .fb-when{font-size:.72rem;color:var(--text-dim);margin-top:4px}
+.share-btn{
+  flex-shrink:0;
+  background:rgba(196,255,42,.12);
+  color:var(--lime);
+  border:1px solid rgba(196,255,42,.3);
+  border-radius:999px;
+  font:700 .72rem Heebo,sans-serif;
+  padding:8px 12px;
+}
+
+/* ---------- Headlines / sections ---------- */
+.headlines{padding:4px 16px 16px;display:grid;gap:10px}
+.section-title{font-size:1.12rem;font-weight:800;padding:16px 16px 10px;display:flex;align-items:center;gap:8px}
+.section-title .bar{width:5px;height:20px;background:var(--gold);border-radius:3px}
+.headline-card{
+  padding:14px 15px;
+  display:block;text-decoration:none;color:var(--text);
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:var(--radius-card);
+  transition:transform .15s var(--ease);
+}
+.headline-card:active{transform:scale(.985)}
+.headline-card .src{font-size:.68rem;color:var(--gold);font-weight:700;margin-bottom:4px}
+.headline-card .title{font-size:.95rem;font-weight:600;line-height:1.45;text-wrap:pretty}
+.headline-card .time{font-size:.7rem;color:var(--text-dim);margin-top:6px}
+
+.glass{
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:var(--radius-card);
+}
+
+/* ---------- Results groups ---------- */
+.league-group{margin:0 16px 16px;overflow:hidden}
+.league-header{display:flex;align-items:center;gap:10px;padding:12px 15px;background:rgba(196,255,42,.06);border-bottom:1px solid var(--border);font-weight:800;font-size:.92rem}
+.league-header.israel{background:rgba(46,204,113,.1)}
+.league-header .flag{font-size:1.05rem}
+.game-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:12px 15px;border-bottom:1px solid var(--border)}
+.game-row:last-child{border-bottom:none}
+.game-row .home{text-align:right}
+.game-row .away{text-align:left}
+.game-row .t{font-size:.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.game-center{text-align:center;min-width:74px}
+button.game-center{background:none;border:none;cursor:pointer;color:inherit;font-family:inherit;padding:4px 6px;border-radius:8px}
+button.game-center:active{background:rgba(196,255,42,.1)}
+.game-center .score{font-family:'Rubik Mono One',monospace;font-size:1.1rem;direction:ltr;font-variant-numeric:tabular-nums}
+.game-center .minute{font-size:.68rem;font-weight:800;color:#FF8A7A}
+.game-center .kickoff{font-size:.85rem;color:var(--text-dim)}
+
+/* day strip */
+.day-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 16px 14px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.day-strip::-webkit-scrollbar{display:none}
+.day-chip{flex-shrink:0;scroll-snap-align:start;min-width:62px;padding:9px 6px 8px;text-align:center;border:1px solid var(--border);background:var(--bg-card);border-radius:14px;cursor:pointer;color:var(--text);font-family:inherit;position:relative}
+.day-chip:active{transform:scale(.94)}
+.day-chip .dw{font-size:.66rem;color:var(--text-dim);font-weight:700}
+.day-chip .dn{font-family:'Rubik Mono One',monospace;font-size:1.05rem;margin-top:2px}
+.day-chip .dm{font-size:.6rem;color:var(--text-dim)}
+.day-chip.active{background:var(--gold);border-color:var(--gold);color:#0A0E14}
+.day-chip.active .dw,.day-chip.active .dm{color:rgba(10,14,20,.75)}
+.day-chip .live-mark{position:absolute;top:6px;inset-inline-end:8px;width:7px;height:7px;border-radius:50%;background:var(--red);animation:pulse 1.6s infinite}
+
+.state-msg{margin:24px 16px;padding:22px 18px;text-align:center;color:var(--text-dim);font-size:.9rem;line-height:1.7}
+.state-msg .big{font-size:1.6rem;margin-bottom:8px}
+.last-updated{text-align:center;font-size:.7rem;color:var(--text-dim);padding:4px 0 10px;position:relative;z-index:4}
+
+/* ---------- Bottom nav ---------- */
+nav.bottom-nav{
+  position:fixed;bottom:0;right:0;left:0;
+  min-height:56px;display:flex;z-index:50;
+  background:rgba(5,7,10,.94);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border-top:1px solid var(--border);
+  padding-bottom:max(8px,env(safe-area-inset-bottom));
+}
+.bottom-nav button{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  background:none;border:none;cursor:pointer;color:var(--text-dim);
+  font-size:.7rem;font-weight:600;font-family:inherit;min-height:48px;padding:6px 0 4px;
+}
+.bottom-nav button .ico{width:24px;height:24px;line-height:0}
+.bottom-nav button .ico svg{width:100%;height:100%;transition:transform .18s var(--ease)}
+.bottom-nav button.active{color:var(--gold)}
+.bottom-nav button.active .ico svg{transform:translateY(-1px);fill:currentColor}
+
+.page{display:none}
+.page.visible{display:block}
+
+/* install bar */
+.install-bar{
+  margin:0 16px 14px;
+  padding:10px 12px;
+  display:flex;align-items:center;gap:8px;
+  background:rgba(196,255,42,.1);
+  border:1px solid rgba(196,255,42,.28);
+  border-radius:14px;
+  font-size:.8rem;font-weight:700;
+}
+.install-bar[hidden]{display:none!important}
+.install-bar button.ia{
+  margin-inline-start:auto;
+  background:var(--lime);color:#0A0E14;
+  border:none;border-radius:999px;
+  font:800 .75rem Heebo,sans-serif;
+  padding:8px 12px;
+}
+.install-bar button.ix{background:none;border:none;color:var(--text-dim);font-size:1.1rem;padding:4px 6px}
+
+.skel{height:68px;border-radius:18px;margin:0 16px 10px;background:linear-gradient(90deg,rgba(242,244,248,.04),rgba(242,244,248,.1) 50%,rgba(242,244,248,.04));background-size:200% 100%;animation:skel 1.3s ease infinite}
+@keyframes skel{to{background-position:-200% 0}}
+.legal{text-align:center;font-size:.68rem;color:var(--text-dim);padding:10px 16px 24px;line-height:1.65}
+.legal a{color:var(--lime);text-decoration:none}
+.stand-team{display:flex;align-items:center;gap:8px;background:none;border:none;color:inherit;font:inherit;cursor:pointer;font-weight:600;padding:0}
+.form-d{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:3px;font-size:.55rem;font-weight:800;margin-inline-start:2px}
+
+/* ---------- Team modal / pitch / events (kept, retinted) ---------- */
+.team-modal{position:fixed;inset:0;z-index:100;display:none;flex-direction:column;background:rgba(5,7,10,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .team-modal.open{display:flex}
-.team-sheet{margin-top:auto;max-height:92dvh;overflow-y:auto;background:var(--bg-base);border-radius:22px 22px 0 0;border-top:1px solid rgba(245,197,24,.25);animation:sheetUp .3s ease}
+.team-sheet{margin-top:auto;max-height:92dvh;overflow-y:auto;background:var(--bg);border-radius:22px 22px 0 0;border-top:1px solid rgba(196,255,42,.3);animation:sheetUp .3s var(--ease)}
 @keyframes sheetUp{from{transform:translateY(40px);opacity:0}to{transform:translateY(0);opacity:1}}
-.team-hero{display:flex;align-items:center;gap:14px;padding:20px 18px 14px;position:sticky;top:0;background:linear-gradient(180deg,var(--bg-base) 75%,transparent);z-index:2}
-.team-hero img{width:58px;height:58px;object-fit:contain;filter:drop-shadow(0 2px 10px rgba(245,197,24,.3))}
+.team-hero{display:flex;align-items:center;gap:14px;padding:20px 18px 14px;position:sticky;top:0;background:linear-gradient(180deg,var(--bg) 75%,transparent);z-index:2}
+.team-hero img{width:58px;height:58px;object-fit:contain;filter:drop-shadow(0 2px 10px rgba(196,255,42,.25))}
 .team-hero h3{font-size:1.35rem;flex:1}
-.team-close{background:var(--glass);border:1px solid rgba(242,244,248,.12);color:var(--text);width:36px;height:36px;border-radius:50%;font-size:1rem;cursor:pointer;flex-shrink:0}
+.team-close{background:var(--bg-card);border:1px solid var(--border);color:var(--text);width:36px;height:36px;border-radius:50%;font-size:1rem;cursor:pointer;flex-shrink:0}
 .squad-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;padding:4px 16px 24px}
 .player-card{text-align:center;padding:10px 6px;cursor:pointer;border:none;font-family:inherit;color:inherit}
 .pp.player-open{cursor:pointer}
@@ -90,17 +356,7 @@ h1,h2,h3{font-family:'Frank Ruhl Libre',serif}
 .player-card .pname{font-size:.7rem;font-weight:600;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .player-card .ppos{font-size:.6rem;color:var(--text-dim);margin-top:3px}
 .pos-title{padding:12px 18px 6px;font-size:.85rem;font-weight:800;color:var(--gold)}
-/* ---------- משחק מרכזי ---------- */
-.featured-banner{margin:0 16px 16px;padding:14px 16px;display:flex;align-items:center;gap:12px;cursor:pointer;border:1px solid rgba(245,197,24,.35);position:relative;overflow:hidden}
-.featured-banner::before{content:'';position:absolute;inset:0;background:linear-gradient(120deg,transparent 30%,rgba(245,197,24,.08) 50%,transparent 70%);animation:shine 3.5s infinite}
-@keyframes shine{0%{transform:translateX(-100%)}60%,100%{transform:translateX(100%)}}
-.featured-banner .fb-star{font-size:1.5rem;filter:drop-shadow(0 0 10px rgba(245,197,24,.7))}
-.featured-banner .fb-teams{flex:1;min-width:0}
-.featured-banner .fb-title{font-size:.68rem;color:var(--gold);font-weight:800;margin-bottom:4px}
-.featured-banner .fb-line{display:flex;align-items:center;gap:8px;font-size:.92rem;font-weight:700}
-.featured-banner .fb-line img{width:22px;height:22px;object-fit:contain}
-.featured-banner .fb-vs{color:var(--text-dim);font-size:.75rem}
-.featured-banner .fb-when{font-size:.72rem;color:var(--text-dim);margin-top:4px}
+
 .fx-hero{margin:0 16px 14px;padding:18px 16px;text-align:center}
 .fx-hero .fx-comp{font-size:.72rem;color:var(--gold);font-weight:800;margin-bottom:10px}
 .fx-hero .fx-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -113,7 +369,7 @@ h1,h2,h3{font-family:'Frank Ruhl Libre',serif}
 .fx-meta{margin:0 16px 14px;padding:12px 15px;display:grid;gap:8px;font-size:.82rem}
 .fx-meta .m-row{display:flex;gap:8px;align-items:baseline}
 .fx-meta .m-ico{width:20px;text-align:center;flex-shrink:0}
-/* מגרש תלת-ממד */
+
 .pitch-stage{margin:0 16px 8px;perspective:820px;perspective-origin:50% 18%}
 .pitch3d{position:relative;width:100%;aspect-ratio:5/7;transform:rotateX(34deg);transform-style:preserve-3d;border-radius:14px;border:2px solid rgba(242,244,248,.14);overflow:hidden;box-shadow:0 30px 50px -20px rgba(0,0,0,.75);background:
   radial-gradient(circle at 50% 50%, transparent 11.5%, rgba(242,244,248,.16) 12% 12.6%, transparent 13.2%),
@@ -123,156 +379,76 @@ h1,h2,h3{font-family:'Frank Ruhl Libre',serif}
 .pitch3d .box.top{top:-2px;border-top:none}
 .pitch3d .box.bottom{bottom:-2px;border-bottom:none}
 .pp{position:absolute;transform:translate(-50%,-50%) rotateX(-34deg);display:flex;flex-direction:column;align-items:center;width:64px;transition:top .5s ease,left .5s ease}
-.pp img{width:37px;height:37px;border-radius:50%;object-fit:cover;background:var(--bg-panel);border:2px solid rgba(245,197,24,.55);box-shadow:0 4px 10px rgba(0,0,0,.6)}
+.pp img{width:37px;height:37px;border-radius:50%;object-fit:cover;background:var(--bg-panel);border:2px solid rgba(196,255,42,.55);box-shadow:0 4px 10px rgba(0,0,0,.6)}
 .pp.away img{border-color:rgba(147,181,255,.65)}
 .pp .pn{margin-top:3px;font-size:.55rem;font-weight:700;line-height:1.15;text-align:center;background:rgba(6,9,14,.82);border-radius:5px;padding:1px 5px;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* ציר אירועי משחק (סגנון 365) */
+
 .events-wrap{margin:0 16px 16px;padding:6px 0 10px;position:relative}
-.events-wrap::before{content:'';position:absolute;top:8px;bottom:8px;right:50%;width:2px;background:linear-gradient(180deg,transparent,rgba(245,197,24,.35),transparent)}
+.events-wrap::before{content:'';position:absolute;top:8px;bottom:8px;right:50%;width:2px;background:linear-gradient(180deg,transparent,rgba(196,255,42,.35),transparent)}
 .ev-row{display:grid;grid-template-columns:1fr 54px 1fr;align-items:center;gap:6px;padding:7px 10px}
-.ev-min{text-align:center;font-family:'Rubik Mono One',monospace;font-size:.72rem;color:var(--gold);background:var(--bg-base);border:1px solid rgba(245,197,24,.3);border-radius:999px;padding:3px 0;z-index:1}
+.ev-min{text-align:center;font-family:'Rubik Mono One',monospace;font-size:.72rem;color:var(--gold);background:var(--bg);border:1px solid rgba(245,197,24,.3);border-radius:999px;padding:3px 0;z-index:1}
 .ev-side{display:flex;align-items:center;gap:7px;font-size:.78rem;min-width:0}
 .ev-side.home{justify-content:flex-start}
 .ev-side.away{justify-content:flex-end;text-align:left}
 .ev-ico{font-size:1rem;flex-shrink:0}
 .ev-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .ev-sub{font-size:.64rem;color:var(--text-dim);display:block;font-weight:400}
-/* אווטאר ראשי תיבות לשחקן ללא תמונה */
-.avatar-fallback{display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.72rem;color:var(--gold);background:linear-gradient(140deg,#182338,#0F1725)!important}
-/* ערך ויקיפדיה בדף קבוצה */
+
+.avatar-fallback{display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.72rem;color:var(--lime);background:linear-gradient(140deg,#182338,#0F1725)!important}
 .wiki-card{margin:0 16px 14px;overflow:hidden}
 .wiki-banner{width:100%;height:130px;object-fit:cover;display:block;filter:saturate(.9)}
 .wiki-body{padding:13px 15px}
 .wiki-desc{font-size:.72rem;color:var(--gold);font-weight:700;margin-bottom:6px}
 .wiki-extract{font-size:.85rem;line-height:1.65;color:var(--text)}
-.wiki-link{display:inline-block;margin-top:10px;font-size:.75rem;color:var(--gold);text-decoration:none;font-weight:700}
-/* אלופות העשור */
-.champ-row{display:grid;grid-template-columns:86px 1fr;gap:10px;padding:9px 15px;border-top:1px solid rgba(242,244,248,.05);font-size:.82rem;align-items:center}
+.wiki-link{display:inline-block;margin-top:10px;font-size:.75rem;color:var(--lime);text-decoration:none;font-weight:700}
+.champ-row{display:grid;grid-template-columns:86px 1fr;gap:10px;padding:9px 15px;border-top:1px solid var(--border);font-size:.82rem;align-items:center}
 .champ-row .cy{font-family:'Rubik Mono One',monospace;font-size:.72rem;color:var(--text-dim);direction:ltr;text-align:right}
 .champ-row .cn{font-weight:700}
 .champ-row .cn .cnt{color:var(--gold);font-size:.7rem;margin-inline-start:6px}
 .lineup-legend{display:flex;justify-content:center;gap:16px;padding:8px 16px 16px;font-size:.7rem;color:var(--text-dim)}
 .lineup-legend .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:5px;vertical-align:middle}
-header.site-header{padding:12px 16px;display:flex;align-items:center;justify-content:space-between;min-height:64px}
-.logo{display:flex;align-items:baseline;gap:8px;text-decoration:none;color:var(--text)}
-.logo .bb{font-family:'Rubik Mono One',monospace;font-size:1.9rem;color:var(--gold);letter-spacing:-2px;text-shadow:0 0 24px rgba(245,197,24,.45)}
-.logo .sport{font-family:'Frank Ruhl Libre',serif;font-weight:900;font-size:1.5rem}
-.header-date{font-size:.78rem;color:var(--text-dim);text-align:left;line-height:1.35}
-.glass{background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(242,244,248,.08);border-radius:var(--radius)}
-.live-strip-wrap{padding:10px 0 14px}
-.strip-title{display:flex;align-items:center;gap:8px;padding:0 16px 10px;font-size:.95rem;font-weight:700}
-.live-dot{width:9px;height:9px;border-radius:50%;background:var(--red);animation:pulse 1.6s infinite}
-@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(231,76,60,.55)}50%{box-shadow:0 0 0 7px rgba(231,76,60,0)}}
-.live-strip{display:flex;gap:10px;overflow-x:auto;padding:2px 16px 8px;scroll-snap-type:x mandatory;scrollbar-width:none}
-.live-strip::-webkit-scrollbar{display:none}
-.match-card{min-width:200px;scroll-snap-align:start;padding:12px 14px;perspective:600px;flex-shrink:0}
-.match-card .comp-name{font-size:.68rem;color:var(--text-dim);margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.match-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
-.team-name{font-size:.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
-.team-name.winner{color:var(--gold)}
-.score-flip{font-family:'Rubik Mono One',monospace;font-size:1.05rem;min-width:30px;text-align:center;background:rgba(10,14,20,.8);border-radius:6px;padding:2px 6px;direction:ltr;transform-style:preserve-3d;transition:transform .5s}
-.score-flip.flipping{animation:flip .6s ease}
-@keyframes flip{0%{transform:rotateX(0)}50%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
-.match-status{margin-top:6px;font-size:.72rem;font-weight:700;text-align:center;border-radius:999px;padding:2px 10px;background:rgba(147,161,181,.15);color:var(--text-dim)}
-.match-status.live{background:rgba(231,76,60,.2);color:#FF8A7A}
-.match-status.done{background:rgba(46,204,113,.15);color:var(--green)}
-.headlines{padding:8px 16px 20px;display:grid;gap:10px}
-.section-title{font-size:1.15rem;font-weight:800;padding:14px 16px 10px;display:flex;align-items:center;gap:8px}
-.section-title .bar{width:5px;height:20px;background:var(--gold);border-radius:3px}
-.headline-card{padding:13px 15px;display:block;text-decoration:none;color:var(--text);transition:transform .15s ease}
-.headline-card:active{transform:scale(.985)}
-.headline-card .src{font-size:.68rem;color:var(--gold);font-weight:700;margin-bottom:4px}
-.headline-card .title{font-size:.95rem;font-weight:600;line-height:1.45}
-.headline-card .time{font-size:.7rem;color:var(--text-dim);margin-top:6px}
-.league-group{margin:0 16px 16px;overflow:hidden}
-.league-header{display:flex;align-items:center;gap:10px;padding:12px 15px;background:rgba(245,197,24,.07);border-bottom:1px solid rgba(242,244,248,.06);font-weight:800;font-size:.92rem}
-.league-header.israel{background:rgba(46,204,113,.1)}
-.league-header .flag{font-size:1.05rem}
-.game-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:12px 15px;border-bottom:1px solid rgba(242,244,248,.05)}
-.game-row:last-child{border-bottom:none}
-.game-row .home{text-align:right}
-.game-row .away{text-align:left}
-.game-row .t{font-size:.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.game-center{text-align:center;min-width:74px}
-button.game-center{background:none;border:none;cursor:pointer;color:inherit;font-family:inherit;padding:4px 6px;border-radius:8px;transition:background .15s}
-button.game-center:active{background:rgba(245,197,24,.12)}
-.card-open{background:none;border:none;padding:0;width:100%;cursor:pointer;color:inherit;font-family:inherit}
-.card-open .match-status{display:block}
-.game-center .score{font-family:'Rubik Mono One',monospace;font-size:1.1rem;direction:ltr}
-.game-center .minute{font-size:.68rem;font-weight:800;color:#FF8A7A}
-.game-center .kickoff{font-size:.85rem;color:var(--text-dim)}
-/* לוח ימים */
-.day-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 16px 14px;scroll-snap-type:x mandatory;scrollbar-width:none}
-.day-strip::-webkit-scrollbar{display:none}
-.day-chip{flex-shrink:0;scroll-snap-align:start;min-width:62px;padding:9px 6px 8px;text-align:center;border:1px solid rgba(242,244,248,.09);background:var(--glass);backdrop-filter:blur(10px);border-radius:14px;cursor:pointer;color:var(--text);font-family:inherit;transition:transform .15s,border-color .15s;position:relative}
-.day-chip:active{transform:scale(.94)}
-.day-chip .dw{font-size:.66rem;color:var(--text-dim);font-weight:700}
-.day-chip .dn{font-family:'Rubik Mono One',monospace;font-size:1.05rem;margin-top:2px}
-.day-chip .dm{font-size:.6rem;color:var(--text-dim)}
-.day-chip.active{background:var(--gold);border-color:var(--gold);color:var(--bg-base);box-shadow:0 4px 18px rgba(245,197,24,.35)}
-.day-chip.active .dw,.day-chip.active .dm{color:rgba(10,14,20,.75)}
-.day-chip .live-mark{position:absolute;top:6px;inset-inline-end:8px;width:7px;height:7px;border-radius:50%;background:var(--red);animation:pulse 1.6s infinite}
-.state-msg{margin:24px 16px;padding:22px 18px;text-align:center;color:var(--text-dim);font-size:.9rem;line-height:1.7}
-.state-msg .big{font-size:1.6rem;margin-bottom:8px}
-.last-updated{text-align:center;font-size:.7rem;color:var(--text-dim);padding:6px 0 14px}
-nav.bottom-nav{position:fixed;bottom:0;right:0;left:0;height:auto;min-height:56px;display:flex;z-index:50;background:rgba(10,14,20,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid rgba(245,197,24,.18);padding-bottom:max(8px,env(safe-area-inset-bottom))}
-.bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:none;border:none;cursor:pointer;color:var(--text-dim);font-size:.7rem;font-weight:600;font-family:inherit;min-height:48px;padding:6px 0 4px}
-.bottom-nav button .ico{width:23px;height:23px;line-height:0}
-.bottom-nav button .ico svg{width:100%;height:100%;transition:transform .18s ease}
-.bottom-nav button.active{color:var(--gold)}
-.bottom-nav button.active .ico svg{transform:translateY(-1px) scale(1.08);filter:drop-shadow(0 0 8px rgba(245,197,24,.65))}
-.page{display:none}
-.page.visible{display:block}
-.soon{padding:40px 16px;text-align:center}
-.soon .big{font-size:2.4rem;margin-bottom:12px}
-.soon h3{font-size:1.2rem;margin-bottom:8px}
-.soon p{color:var(--text-dim);font-size:.88rem;line-height:1.7}
-:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.zone-bg img,.zone-bg video{display:none}.zone-bg{background:var(--bg-panel)}}
-@media (min-width:720px){.headlines{grid-template-columns:1fr 1fr;max-width:900px;margin:0 auto}.league-group{max-width:700px;margin-inline:auto;margin-bottom:16px}.live-strip{padding-inline:max(16px,calc((100% - 900px)/2))}}
-.filter-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-.filter-chips::-webkit-scrollbar{display:none}
-.chip{flex-shrink:0;padding:8px 14px;border:1px solid rgba(242,244,248,.1);cursor:pointer;font-family:inherit;font-size:.8rem;font-weight:700;border-radius:999px;background:var(--glass);color:var(--text)}
-.chip.on{background:var(--gold);color:var(--bg-base);border-color:var(--gold)}
-.fav-bar{display:flex;gap:8px;overflow-x:auto;padding:0 16px 10px;scrollbar-width:none}
-.fav-bar:empty{display:none}
-.fav-pill{display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:rgba(245,197,24,.12);border:1px solid rgba(245,197,24,.3);color:var(--text);font-size:.78rem;font-weight:700;white-space:nowrap;cursor:pointer;font-family:inherit}
-.star-btn{background:none;border:none;cursor:pointer;color:var(--text-dim);font-size:1.15rem;padding:4px 8px;line-height:1}
-.star-btn.on{color:var(--gold)}
-.skel{height:68px;border-radius:14px;margin:0 16px 10px;background:linear-gradient(90deg,rgba(242,244,248,.04) 0%,rgba(242,244,248,.1) 50%,rgba(242,244,248,.04) 100%);background-size:200% 100%;animation:skel 1.3s ease infinite}
-@keyframes skel{to{background-position:-200% 0}}
-.legal{text-align:center;font-size:.68rem;color:var(--text-dim);padding:10px 16px 24px;line-height:1.65}
-.legal a{color:var(--gold);text-decoration:none}
-.stand-team{display:flex;align-items:center;gap:8px;background:none;border:none;color:inherit;font:inherit;cursor:pointer;font-weight:600;padding:0}
-.form-d{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:3px;font-size:.55rem;font-weight:800;margin-inline-start:2px}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+@media (min-width:720px){
+  .headlines{grid-template-columns:1fr 1fr;max-width:900px;margin:0 auto}
+  .league-group{max-width:700px;margin-inline:auto;margin-bottom:16px}
+  .live-strip{padding-inline:max(16px,calc((100% - 900px)/2))}
+  .deco-player{height:160px;left:8px}
+  header.site-header{max-width:900px;margin:0 auto;width:100%}
+}
 </style>
 </head>
 <body>
 
 <header class="site-header">
   <a class="logo" href="#home" aria-label="ספורט BB — דף הבית">
-    <span class="bb">BB</span><span class="sport">ספורט</span>
+    <span class="sport">ספורט</span><span class="bb">BB</span>
   </a>
   <div class="header-date" id="header-date"></div>
 </header>
 
 <!-- ============ דף בית ============ -->
 <div class="page visible" id="page-home">
-  <div class="fav-bar" id="fav-bar"></div>
   <div class="filter-chips" id="home-chips" aria-label="סינון ליגה"></div>
-  <section class="live-strip-wrap live-zone" data-gifs="hero" aria-label="תוצאות חיות">
+  <div class="fav-bar" id="fav-bar"></div>
+  <section class="live-strip-wrap" aria-label="תוצאות חיות">
     <div class="strip-title"><span class="live-dot" aria-hidden="true"></span> המשחקים של היום</div>
     <div class="live-strip" id="live-strip">
       <div class="skel"></div><div class="skel"></div>
     </div>
+    <img class="deco deco-player" src="deco-player.png" alt="" aria-hidden="true">
     <div class="last-updated" id="last-updated-home"></div>
   </section>
 
-  <!-- באנר המשחק המרכזי -->
   <div class="glass featured-banner" id="featured-banner" style="display:none" role="button" tabindex="0" aria-label="המשחק המרכזי"></div>
 
-  <main class="live-zone" data-gifs="content">
-    <h2 class="section-title"><span class="bar" aria-hidden="true"></span> כותרות מרכזיות</h2>
+  <main>
+    <div class="section-head">
+      <h2 class="section-title"><span class="bar" aria-hidden="true"></span> כותרות מרכזיות</h2>
+      <img class="deco deco-board" src="deco-board.png" alt="" aria-hidden="true">
+    </div>
     <div class="headlines" id="headlines">
       <div class="skel"></div><div class="skel"></div><div class="skel"></div>
     </div>
@@ -387,8 +563,8 @@ function todayStr(){return dateStr(0)}
 (function(){
   const d=new Date();
   document.getElementById('header-date').innerHTML=
-    d.toLocaleDateString('he-IL',{weekday:'long',timeZone:TZ})+'<br>'+
-    d.toLocaleDateString('he-IL',{day:'numeric',month:'long',year:'numeric',timeZone:TZ});
+    '<div class="hd-day">'+d.toLocaleDateString('he-IL',{weekday:'long',timeZone:TZ})+'</div>'+
+    '<div class="hd-full">'+d.toLocaleDateString('he-IL',{day:'numeric',month:'long',year:'numeric',timeZone:TZ})+'</div>';
 })();
 
 /* ===== מנוע רקעים =====
@@ -739,11 +915,23 @@ function scoreCell(g,side){
   prevScores.set(key,show);
   return '<span class="score-flip '+(changed?'flipping':'')+'">'+show+'</span>';
 }
+function kickoffOf(g){
+  return g.startTime?new Date(g.startTime).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:TZ}):'';
+}
+function untilKick(g){
+  if(!g.startTime||g.started)return'';
+  const ms=new Date(g.startTime)-Date.now();
+  if(ms<0)return'';
+  const h=Math.floor(ms/36e5), m=Math.max(1,Math.round((ms%36e5)/6e4));
+  if(h>=24)return 'בעוד '+Math.round(h/24)+' ימים';
+  if(h>=1)return 'בעוד '+h+' שע׳';
+  return 'בעוד '+m+' דק׳';
+}
 function statusBadge(g){
   if(g.isLive)return'<div class="match-status live">● '+esc(g.gameTimeDisplay||g.statusText||'חי')+'</div>';
   if(g.isDone)return'<div class="match-status done">סיום</div>';
-  const t=g.startTime?new Date(g.startTime).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:TZ}):'';
-  return'<div class="match-status">'+esc(g.statusText||t||'טרם החל')+'</div>';
+  const t=kickoffOf(g);
+  return'<div class="match-status">'+esc(t||g.statusText||'טרם החל')+'</div>';
 }
 function teamBtn(t,extraCls){
   return '<button class="team-open '+(extraCls||'')+'" data-tid="'+(t.id||'')+'" data-tname="'+esc(t.name)+'">'+
@@ -753,7 +941,8 @@ function renderStrip(el,games){
   if(!games.length){el.innerHTML='<div class="glass match-card" style="min-width:260px;text-align:center;color:var(--text-dim)">אין משחקים כרגע — הנתונים יתעדכנו אוטומטית</div>';return}
   el.innerHTML=games.map(g=>{
     const hW=g.isDone&&g.home.score>g.away.score,aW=g.isDone&&g.away.score>g.home.score;
-    return '<div class="glass match-card"><div class="comp-name">'+esc(g.competition)+'</div>'+
+    const tonight=!g.started && Number(g.competitionId)===42;
+    return '<div class="glass match-card"><div class="comp-name"><span>'+esc(g.competition)+'</span>'+(tonight?'<span class="open-badge">הערב</span>':'')+'</div>'+
       '<div class="match-row">'+teamBtn(g.home,hW?'winner':'')+scoreCell(g,'home')+'</div>'+
       '<div class="match-row">'+teamBtn(g.away,aW?'winner':'')+scoreCell(g,'away')+'</div>'+
       '<button class="match-open card-open" data-gid="'+g.id+'">'+statusBadge(g).replace(/^<div/,'<span').replace(/div>$/,'span>')+'</button></div>';
@@ -891,16 +1080,25 @@ function renderFeaturedBanner(){
   const b=document.getElementById('featured-banner');
   if(!featuredGame){b.style.display='none';return}
   const g=featuredGame;
-  const when=g.isLive?'\u{1F534} חי עכשיו — '+esc(g.gameTimeDisplay||g.statusText)
+  const rel=untilKick(g);
+  const when=g.isLive?'חי עכשיו — '+esc(g.gameTimeDisplay||g.statusText)
     :g.isDone?'הסתיים '+(g.home.score??0)+'-'+(g.away.score??0)
-    :(g.startTime?'היום ב-'+new Date(g.startTime).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:TZ}):esc(g.statusText));
-  b.innerHTML='<div class="fb-star">\u2B50</div><div class="fb-teams">'+
+    :(kickoffOf(g)?'היום ב-'+kickoffOf(g)+(rel?' · '+rel:''):esc(g.statusText));
+  b.innerHTML='<div class="fb-star">★</div><div class="fb-teams">'+
     '<div class="fb-title">המשחק המרכזי · '+esc(g.competition)+'</div>'+
     '<div class="fb-line">'+logoImg(g.home.id,'')+'<span>'+esc(g.home.name)+'</span>'+
     '<span class="fb-vs">נגד</span>'+logoImg(g.away.id,'')+'<span>'+esc(g.away.name)+'</span></div>'+
-    '<div class="fb-when">'+when+' · לחץ להרכבים על המגרש \u2190</div></div>';
+    '<div class="fb-when">'+when+' · הרכבים על המגרש ←</div></div>'+
+    '<button type="button" class="share-btn" id="share-featured" aria-label="שיתוף">שיתוף</button>';
   b.style.display='flex';
-  b.onclick=()=>showPage('featured');
+  b.onclick=e=>{if(e.target.closest('#share-featured')){e.stopPropagation();shareFeatured();return}showPage('featured')};
+}
+function shareFeatured(){
+  const g=featuredGame; if(!g)return;
+  const text=g.home.name+' נגד '+g.away.name+(kickoffOf(g)?' · '+kickoffOf(g):'')+' | ספורט BB';
+  const url=location.href.split('#')[0];
+  if(navigator.share) navigator.share({title:'ספורט BB',text,url}).catch(()=>{});
+  else {try{navigator.clipboard.writeText(text+' '+url)}catch{}}
 }
 function formationRows(count,formationStr){
   let rows=(formationStr||'').split(/[-\u2013]/).map(n=>parseInt(n)).filter(n=>n>0);
@@ -1450,6 +1648,34 @@ loadReporterChips();
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
+/* שמירה למסך הבית */
+(function(){
+  const bar=document.createElement('div');
+  bar.id='install-bar';
+  bar.className='install-bar';
+  bar.hidden=true;
+  bar.innerHTML='<span>ספורט BB על מסך הבית — תוצאות בלי לפתוח דפדפן</span><button type="button" class="ia" id="install-btn">הוספה</button><button type="button" class="ix" id="install-x" aria-label="סגור">×</button>';
+  const host=document.querySelector('#page-home main');
+  if(host) host.insertBefore(bar, host.querySelector('.legal'));
+  let deferred=null;
+  window.addEventListener('beforeinstallprompt',e=>{
+    e.preventDefault(); deferred=e;
+    if(!localStorage.getItem('sportbb_noinstall')) bar.hidden=false;
+  });
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone;
+  if(ios && !localStorage.getItem('sportbb_noinstall')){
+    bar.querySelector('span').textContent='באייפון: שיתוף → הוספה למסך הבית';
+    bar.querySelector('#install-btn').hidden=true;
+    bar.hidden=false;
+  }
+  bar.querySelector('#install-x').onclick=()=>{bar.hidden=true; try{localStorage.setItem('sportbb_noinstall','1')}catch{}};
+  bar.querySelector('#install-btn').onclick=async()=>{
+    if(!deferred)return;
+    deferred.prompt();
+    await deferred.userChoice.catch(()=>{});
+    deferred=null; bar.hidden=true;
+  };
+})();
 </script>
 </body>
 </html>

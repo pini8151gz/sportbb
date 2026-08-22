@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /cloudflare-worker.js
-Sitemap: https://varied-split-na4h9x5.shipstatic.com/sitemap.txt
+Sitemap: https://pure-portal-64m5xh3.shipstatic.com/sitemap.txt

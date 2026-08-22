@@ -5,7 +5,7 @@
 ## קישורים
 
 - קצר: https://da.gd/sportBB
-- חי: https://varied-split-na4h9x5.shipstatic.com
+- חי: https://pure-portal-64m5xh3.shipstatic.com
 - קוד: https://github.com/pini8151gz/sportbb
 
 הפריסה האנונימית נשמרת **3 ימים**. צריך לתבוע אותה בקישור ה-claim כדי שלא תיעלם.
