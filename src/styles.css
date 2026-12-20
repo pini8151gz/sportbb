@@ -1,0 +1,19 @@
+@import "tailwindcss";
+@import "./sport.css";
+
+@theme {
+  --color-bbbg: #07090d;
+  --color-bbcard: #141c27;
+  --color-bbfg: #f4f6f8;
+  --color-bbmute: #9aa6b4;
+  --color-bblime: #c4ff2a;
+  --color-bbgold: #f5c518;
+  --font-sans: "Heebo", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /cloudflare-worker.js
+Sitemap: https://sportbblive.com/sitemap.txt

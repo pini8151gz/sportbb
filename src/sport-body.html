@@ -1,0 +1,110 @@
+<a class="skip-link" href="#main-content">דלג לתוכן</a>
+<header class="site-header">
+  <div class="header-top">
+    <a class="logo" href="#home" aria-label="ספורט BB — דף הבית">
+      <img class="logo-3d" src="/share/bb-logo.png?v=14" alt="ספורט BB" width="200" height="148">
+    </a>
+    <div class="header-date" id="header-date"></div>
+  </div>
+</header>
+
+<div class="page visible" id="page-home">
+  <div id="main-content" tabindex="-1">
+  <div class="stale-bar" id="stale-bar">הנתונים לא מתעדכנים<button type="button" class="chip on" id="retry-data" style="margin:0">נסה שוב</button></div>
+  <div class="fav-bar" id="fav-bar"></div>
+
+  <section class="shell" aria-label="משחקי היום">
+    <div class="strip-title shell-title pitch-banner" id="today-title"><span class="live-dot" aria-hidden="true"></span> משחקי היום</div>
+    <div class="live-strip home-picks" id="live-strip">
+      <div class="ticket skel-card"></div>
+      <div class="ticket skel-card"></div>
+    </div>
+    <button type="button" class="home-all" id="home-all">לכל המשחקים</button>
+  </section>
+
+  <section class="shell abroad-wrap" aria-label="ישראלים באירופה">
+    <h2 class="strip-title shell-title pitch-banner">ישראלים באירופה</h2>
+    <div class="abroad-strip" id="abroad-box">
+      <div class="skel-row"></div>
+      <div class="skel-row"></div>
+    </div>
+    <button type="button" class="home-all" id="abroad-all">לכל המשחקים</button>
+  </section>
+
+  <main>
+    <section class="shell">
+      <h2 class="shell-title pitch-banner">כותרות מרכזיות</h2>
+      <div class="headlines" id="headlines">
+        <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+      </div>
+    </section>
+    <p class="legal"><a href="privacy.html">מדיניות פרטיות</a></p>
+  </main>
+  </div>
+</div>
+
+<div class="page" id="page-results">
+  <main>
+    <div class="results-head">
+      <h2 class="section-title"><span class="bar" aria-hidden="true"></span> תוצאות</h2>
+      <div class="results-actions">
+        <button type="button" class="cal-btn share-btn" id="share-results" aria-label="שיתוף תוצאות היום"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.2"/><circle cx="17" cy="7" r="2.2"/><circle cx="17" cy="17" r="2.2"/><path d="m8 11 7-3M8 13l7 3"/></svg></button>
+        <button type="button" class="cal-btn" id="cal-toggle" aria-expanded="false" aria-label="לוח שנה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3.5v3M16 3.5v3M4 10h16"/></svg></button>
+      </div>
+    </div>
+    <div class="glass cal-panel" id="cal-panel" hidden></div>
+    <div class="day-strip" id="day-strip" role="tablist" aria-label="בחירת יום"></div>
+    <div class="filter-chips results-group-chips" id="results-group-chips" role="toolbar" aria-label="תצוגת תוצאות">
+      <button type="button" class="chip" data-rgroup="league">לפי ליגה</button>
+      <button type="button" class="chip" data-rgroup="hour">לפי שעה</button>
+    </div>
+    <div id="results-full">
+      <div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div>
+    </div>
+  </main>
+</div>
+<div class="page" id="page-abroad">
+  <main>
+    <div class="results-head">
+      <h2 class="section-title"><span class="bar" aria-hidden="true"></span> ישראלים באירופה</h2>
+      <div class="results-actions">
+        <button type="button" class="cal-btn share-btn" id="share-abroad" aria-label="שיתוף משחקי ישראלים באירופה">שיתוף</button>
+        <button type="button" class="cal-btn" id="abroad-back">חזרה</button>
+      </div>
+    </div>
+    <p class="ab-page-lead">המשחקים הקרובים של השחקנים הישראלים בחו״ל, מהקרוב ביותר והלאה.</p>
+    <div id="abroad-page-box">
+      <div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div>
+    </div>
+  </main>
+</div>
+<div class="page" id="page-updates">
+  <main>
+    <h2 class="section-title"><span class="bar" aria-hidden="true"></span> עדכונים</h2>
+    <div class="x-updates" id="x-feed">
+      <div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div>
+    </div>
+  </main>
+</div>
+<div class="page" id="page-stats">
+  <main>
+    <h2 class="section-title"><span class="bar" aria-hidden="true"></span> טבלאות</h2>
+    <div id="standings-box"><div class="skel-row"></div><div class="skel-row"></div></div>
+    <div id="scorers-box"></div>
+  </main>
+</div>
+<div class="page" id="page-featured">
+  <main>
+    <h2 class="section-title"><span class="bar" aria-hidden="true"></span> המשחק המרכזי</h2>
+    <div id="featured-box"><div class="glass state-msg">מאתר את המשחק החם של השעה…</div></div>
+  </main>
+</div>
+<div class="team-modal" id="team-modal" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true">
+  <div class="team-sheet" id="team-sheet"></div>
+</div>
+<nav class="bottom-nav" aria-label="ניווט ראשי">
+  <button type="button" class="active" data-page="home" aria-current="page"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/></svg></span>בית</button>
+  <button type="button" data-page="results"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.2 16 10l-1.5 4.6h-5L8 10z"/><path d="M12 3v4.2M16 10l4-1.2M14.5 14.6l2.6 3.6M9.5 14.6 6.9 18.2M8 10 4 8.8"/></svg></span>תוצאות</button>
+  <button type="button" data-page="stats"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M7 20v-6M12 20V8M17 20v-9"/></svg></span>טבלה</button>
+  <button type="button" data-page="updates"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M5 12h14M5 17h9"/></svg></span>עדכונים</button>
+</nav>
