@@ -1762,3 +1762,109 @@ body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 .ov2-coach-txt{align-items:center;gap:5px;width:100%}
 .ov2-coach-txt b{font-size:1.02rem;text-align:center;overflow-wrap:anywhere}
 .ov2-coach-txt span{justify-content:center;flex-wrap:wrap}
+
+/* ===================== v163: homepage LIVE dashboard ===================== */
+#today-title.hlv-hidden{display:none!important}
+#live-strip.hlv-on{display:block!important;overflow:visible}
+.hlv-card{--hc:120,140,170;--ac:120,140,170;position:relative;isolation:isolate;overflow:hidden;border-radius:24px;padding:14px 14px 14px;color:#F4F6F8;font-family:Rubik,Heebo,sans-serif;background:
+  radial-gradient(90% 70% at 100% 0%,rgba(var(--hc),.34),transparent 62%),
+  radial-gradient(90% 70% at 0% 0%,rgba(var(--ac),.30),transparent 62%),
+  linear-gradient(180deg,#0d1420 0%,#080d15 100%);
+  border:1px solid rgba(255,255,255,.08);box-shadow:0 18px 40px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);text-align:center}
+.hlv-card::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(var(--ac),.10),transparent 45%,transparent 55%,rgba(var(--hc),.10));pointer-events:none}
+.hlv-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;min-height:34px}
+.hlv-live{justify-self:start;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:rgba(255,59,78,.14);border:1px solid rgba(255,59,78,.45);color:#fff;font-weight:800;font-size:.78rem;letter-spacing:.04em}
+.hlv-live i{width:8px;height:8px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 0 rgba(255,59,78,.7);animation:hlvPulse 1.4s ease-out infinite}
+.hlv-live .hlv-min{font-weight:800;color:#D6FF6A;letter-spacing:0;font-variant-numeric:tabular-nums}
+@keyframes hlvPulse{0%{box-shadow:0 0 0 0 rgba(255,59,78,.65)}100%{box-shadow:0 0 0 9px rgba(255,59,78,0)}}
+.hlv-league{display:flex;align-items:center;justify-content:center;gap:6px;font-size:.8rem;font-weight:600;color:#c9d2df;min-width:0}
+.hlv-league span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hlv-league img{width:22px;height:16px;object-fit:cover;border-radius:3px;flex:none}
+.hlv-league img.hx-lg{width:18px;height:18px;object-fit:contain}
+.hlv-tv{justify-self:end;display:flex;align-items:center}
+.hlv-tv .tv-row{display:flex;gap:4px;align-items:center}
+.hlv-tv img{max-height:26px;max-width:64px;object-fit:contain}
+.hlv-board{display:grid;grid-template-columns:1fr auto 1fr;align-items:start;gap:6px;margin:14px 0 6px}
+.hlv-team{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;padding-top:4px}
+.hlv-logo{width:70px;height:70px;object-fit:contain;filter:drop-shadow(0 6px 14px rgba(0,0,0,.55))}
+.hlv-name{font-weight:700;font-size:.98rem;line-height:1.2;max-width:100%}
+.hlv-scorers{display:flex;flex-direction:column;gap:2px;font-size:.72rem;color:#b9c3d1;line-height:1.3}
+.hlv-scorers b{color:#D6FF6A;font-weight:700}
+.hlv-center{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:10px;min-width:104px}
+.hlv-score{display:flex;align-items:center;gap:8px;font-weight:800;font-size:3rem;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;text-shadow:0 2px 18px rgba(255,255,255,.12)}
+.hlv-score i{font-style:normal;color:#7f8a9b;font-weight:600;font-size:2.2rem}
+.hlv-clock{font-size:.8rem;font-weight:700;color:#0b1018;background:#D6FF6A;border-radius:999px;padding:3px 10px;font-variant-numeric:tabular-nums}
+.hlv-sec{margin-top:12px;padding:11px 12px 10px;border-radius:18px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);text-align:right}
+.hlv-sec-title{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.82rem;font-weight:700;color:#e6ebf2;margin-bottom:8px}
+.hlv-sec-title small{font-weight:500;font-size:.72rem;color:#8f9bad}
+.hlv-legend{display:inline-flex;align-items:center;gap:5px}
+.hlv-legend i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.hlv-legend i.h{background:var(--hc)}
+.hlv-legend i.a{background:var(--ac);margin-inline-start:6px}
+.hlv-ev-list{display:flex;flex-direction:column;gap:5px}
+.hlv-ev{display:grid;grid-template-columns:1fr 44px 1fr;align-items:center;gap:6px;min-height:26px}
+.hlv-ev-side{display:flex;align-items:center;gap:6px;min-width:0;font-size:.82rem}
+.hlv-ev-side.a{justify-content:flex-start;flex-direction:row-reverse;text-align:left}
+.hlv-ev-side.h{justify-content:flex-start}
+.hlv-ev-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.hlv-ev-name em{font-style:normal;font-weight:400;color:#8f9bad;font-size:.72rem}
+.hlv-ev-min{text-align:center;font-size:.74rem;font-weight:700;color:#cfd7e3;background:rgba(255,255,255,.06);border-radius:999px;padding:2px 0;font-variant-numeric:tabular-nums}
+.hlv-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;flex:none;font-size:.85rem;line-height:1}
+.hlv-ico.sub{color:#D6FF6A;font-weight:800}
+
+.hlv-ico .hlv-card{display:inline-block;width:10px;height:14px;border-radius:2px}
+i.hlv-card.y{background:#ffd84a}
+i.hlv-card.r{background:#ff3b4e}
+.hlv-st-row{margin-top:8px}
+.hlv-st-top{display:grid;grid-template-columns:56px 1fr 56px;align-items:center;font-size:.8rem;margin-bottom:4px}
+.hlv-st-top span{text-align:center;color:#c9d2df;font-weight:500}
+.hlv-st-top b{font-weight:800;font-variant-numeric:tabular-nums}
+.hlv-st-top b.h{text-align:right}
+.hlv-st-top b.a{text-align:left}
+.hlv-st-bar{display:flex;direction:rtl;height:7px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.06);gap:3px}
+.hlv-st-bar i{display:block;height:100%;border-radius:999px;transition:width .5s ease}
+.hlv-st-bar i.h{background:linear-gradient(90deg,color-mix(in srgb, var(--hc) 75%, transparent),var(--hc))}
+.hlv-st-bar i.a{background:linear-gradient(270deg,color-mix(in srgb, var(--ac) 75%, transparent),var(--ac));margin-inline-start:auto}
+.hlv-legend i.h{background:var(--hc)}
+.hlv-legend i.a{background:var(--ac)}
+.hlv-empty{padding:10px 4px 6px;text-align:center;color:#8f9bad;font-size:.82rem}
+.hlv-skel{height:8px;border-radius:999px;margin:12px 0;background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.12),rgba(255,255,255,.05));background-size:200% 100%;animation:hlvSk 1.3s linear infinite}
+@keyframes hlvSk{to{background-position:-200% 0}}
+.hlv-more{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:12px;min-height:44px;border-radius:14px;border:1px solid rgba(214,255,106,.35);background:rgba(214,255,106,.08);color:#D6FF6A;font:700 .92rem Rubik,Heebo,sans-serif;cursor:pointer}
+.hlv-more span{font-size:1.1rem;line-height:1}
+
+/* ===================== v163: overview share export (offscreen clone) ===================== */
+.ov2-shot .ov2-hero{padding-top:16px!important}
+.ov2-shot .ov2{padding-bottom:4px}
+.ov2-shot.fit1 .ov2{gap:9px}
+.ov2-shot.fit1 .ov2-hero{padding-bottom:12px!important}
+.ov2-shot.fit2 .ov2{gap:7px}
+.ov2-shot.fit2 .ov2-hero{padding-bottom:10px!important}
+.ov2-shot.fit3 .ov2{gap:5px}
+.ov2-shot.fit3 .ov2-hero{padding-bottom:8px!important}
+.ov2-act.busy{opacity:.6}
+.ov2-shot-note{padding:6px 12px 2px;text-align:center;color:#c9d2df;font:500 .82rem Rubik,Heebo,sans-serif}
+
+/* export: stadium backdrop as a real element (pseudo-element backgrounds are unreliable in canvas capture) */
+.ov2-shot .ov2-hero::before,.ov2-shot .ov2-hero::after{display:none!important}
+.ov2-shot-bg{position:absolute;inset:0;z-index:-2;background:var(--ov2-bg) center 40%/cover no-repeat;filter:saturate(.9) brightness(.8)}
+/* export: wider layout keeps every card's own design; short cards pair up side by side */
+.ov2-shot.wide .ov2{display:grid;grid-template-columns:1fr 1fr;align-items:stretch;gap:10px}
+.ov2-shot.wide .ov2 > *{grid-column:1 / -1;min-width:0}
+.ov2-shot.wide .ov2 > .ov2-wx,.ov2-shot.wide .ov2 > .ov2-ref{grid-column:auto}
+.ov2-shot.wide .ov2 > .ov2-wx:only-of-type{grid-column:auto}
+.ov2-shot.wide .ov2-wx{height:100%}
+.ov2-shot.wide .ov2-ref{height:100%}
+.ov2-shot.wide.fit1 .ov2,.ov2-shot.wide.fit2 .ov2{gap:8px}
+.ov2-shot.wide.fit3 .ov2{gap:7px}
+.ov2-shot.wide .ov2-kp-ph{height:118px}
+.ov2-shot.wide.fit2 .ov2-kp-ph,.ov2-shot.wide.fit3 .ov2-kp-ph{height:104px}
+.ov2-shot.wide.fit3 .ov2-card{padding:10px 12px}
+.ov2-shot.wide.fit3 .ov2-hd{margin-bottom:8px}
+.ov2-shot.wide .ov2-foot{padding-bottom:10px}
+.ov2-shot .ov2-shot-bg{z-index:0!important}
+.ov2-shot .ov2-hero > :not(.ov2-shot-bg):not(.ov2-shot-ov){position:relative;z-index:1}
+.ov2-shot-ov{position:absolute;inset:0;z-index:0!important;background:radial-gradient(120% 70% at 50% 0%,rgba(7,11,18,.35),rgba(7,11,18,.78) 60%,#070b12 100%),linear-gradient(180deg,rgba(7,11,18,.55),rgba(7,11,18,.25) 35%,rgba(7,11,18,.92) 100%)}
+/* export: keep player cutouts at their natural aspect (canvas capture ignores object-fit) */
+.ov2-shot .ov2-kp-ph{width:auto!important;max-width:100%;margin-left:auto;margin-right:auto}
+.ov2-shot .ov2-kp-ph.boxed{width:96px!important}
