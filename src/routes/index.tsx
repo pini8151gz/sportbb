@@ -55,7 +55,7 @@ function Home() {
     ) return;
     const s = document.createElement("script");
     s.id = "sport-app-js";
-    s.src = "/sport-app.js?v=163";
+    s.src = "/sport-app.js?v=164";
     document.body.appendChild(s);
   }, []);
   return <div dangerouslySetInnerHTML={{ __html: bodyHtml }} />;

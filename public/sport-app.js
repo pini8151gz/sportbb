@@ -8121,6 +8121,11 @@ function hlvMinute(g, game){
   if(game&&game.gameTime>0) return Math.round(game.gameTime)+"'";
   return st||'LIVE';
 }
+function hlvPillTime(g, game){
+  let t=String(liveClock(g)||hlvMinute(g,game)||'').trim();
+  if(!t || /^live$/i.test(t) || t==='חי'){ const m=hlvMinute(g,game); t=(m && !/^live$/i.test(m))?m:''; }
+  return t;
+}
 function hlvMemberName(game, id){
   if(id==null) return '';
   const m=(game.members||[]).find(x=>String(x.id)===String(id)||String(x.athleteId)===String(id));
@@ -8134,7 +8139,8 @@ function hlvEvents(g, game){
     const tn=String((ev.eventType&&(ev.eventType.name||''))+' '+((ev.eventType&&ev.eventType.subTypeName)||''));
     const id=ev.eventType&&Number(ev.eventType.id);
     let kind='';
-    if(id===1 || /גול|שער|Goal/i.test(tn)) kind=/עצמי|Own/i.test(tn)?'own':'goal';
+    if(id===11 || Number(ev.eventType&&ev.eventType.subTypeId)===25 && /נפסל|פסול|disallow/i.test(tn) || /נפסל|פסול|בוטל|disallow|cancel/i.test(tn)) kind='disallowed';
+    else if(id===1 || /גול|שער|Goal/i.test(tn)) kind=/עצמי|Own/i.test(tn)?'own':'goal';
     else if(id===2 || /צהוב|Yellow/i.test(tn)) kind=/אדום|Red/i.test(tn)?'red':'yellow';
     else if(/אדום|Red card/i.test(tn)) kind='red';
     else if(id===1000 || /Substitution|חילוף/i.test(tn)) kind='sub';
@@ -8151,6 +8157,7 @@ function hlvEvents(g, game){
 }
 function hlvIco(kind){
   if(kind==='goal'||kind==='own') return '<span class="hlv-ico ball">⚽</span>';
+  if(kind==='disallowed') return '<span class="hlv-ico dis" title="שער נפסל" aria-label="שער נפסל"><span class="hlv-nogoal">⚽</span></span>';
   if(kind==='yellow') return '<span class="hlv-ico"><i class="hlv-card y"></i></span>';
   if(kind==='red') return '<span class="hlv-ico"><i class="hlv-card r"></i></span>';
   if(kind==='sub') return '<span class="hlv-ico sub">⇄</span>';
@@ -8159,6 +8166,7 @@ function hlvIco(kind){
 function hlvEvText(r){
   let n=esc(r.name||'');
   if(r.kind==='own') n+=' <em>(עצמי)</em>';
+  if(r.kind==='disallowed') n+=' <em class="hlv-dis-lbl">שער נפסל</em>';
   if(r.kind==='goal' && r.extra) n+=' <em>בישול: '+esc(r.extra)+'</em>';
   if(r.kind==='sub' && r.extra) n+=' <em>↓ '+esc(r.extra)+'</em>';
   if(r.kind==='miss') n+=' <em>(פנדל הוחמץ)</em>';
@@ -8207,9 +8215,9 @@ function hlvHtml(g){
   const recent=evs.slice(-6).reverse();
   const evHtml=recent.length?'<div class="hlv-sec hlv-events"><div class="hlv-sec-title"><span>אירועי המשחק</span><small>'+evs.length+' אירועים</small></div><div class="hlv-ev-list">'+
     recent.map(r=>'<div class="hlv-ev '+(r.isHome?'h':'a')+'">'+
-      '<div class="hlv-ev-side h">'+(r.isHome?hlvIco(r.kind)+'<span class="hlv-ev-name">'+hlvEvText(r)+'</span>':'')+'</div>'+
+      '<div class="hlv-ev-side h">'+(r.isHome?hlvIco(r.kind)+'<span class="hlv-ev-name'+(r.kind==='disallowed'?' hlv-dis':'')+'">'+hlvEvText(r)+'</span>':'')+'</div>'+
       '<div class="hlv-ev-min" dir="ltr">'+esc(r.min)+'</div>'+
-      '<div class="hlv-ev-side a">'+(!r.isHome?'<span class="hlv-ev-name">'+hlvEvText(r)+'</span>'+hlvIco(r.kind):'')+'</div>'+
+      '<div class="hlv-ev-side a">'+(!r.isHome?'<span class="hlv-ev-name'+(r.kind==='disallowed'?' hlv-dis':'')+'">'+hlvEvText(r)+'</span>'+hlvIco(r.kind):'')+'</div>'+
     '</div>').join('')+'</div></div>':'';
   const rows=hlvStatsRows(g, rec.stats, game);
   let stHtml='';
@@ -8229,13 +8237,13 @@ function hlvHtml(g){
   const d=(k,v)=>v?' data-'+k+'="'+esc(v)+'"':'';
   return '<div class="hlv-card hx-card" data-gid="'+g.id+'"'+d('hid',g.home.id)+d('aid',g.away.id)+d('hc',g.home.color)+d('hc2',g.home.color2)+d('ac',g.away.color)+d('ac2',g.away.color2)+'>'+
     '<div class="hlv-top">'+
-      '<div class="hlv-live"><i></i><span>LIVE</span></div>'+
+      '<span class="hlv-top-spacer" aria-hidden="true"></span>'+
       '<div class="hlv-league">'+hxLeagueMark(g)+'<span>'+esc(g.competition||'')+(g.roundName?' · '+esc(g.roundName):'')+'</span></div>'+
       tv+
     '</div>'+
     '<div class="hlv-board">'+team(g.home,'home')+
       '<div class="hlv-center"><div class="hlv-score" dir="ltr"><span>'+as+'</span><i>:</i><span>'+hs+'</span></div>'+
-      '<div class="hlv-clock" dir="ltr" data-live-clk="'+g.id+'">'+esc(liveClock(g)||hlvMinute(g,game))+'</div></div>'+
+      '<div class="hlv-clock hlv-livepill" dir="ltr"><i class="hlv-dot" aria-hidden="true"></i><span class="hlv-live-lbl">LIVE</span><span class="hlv-sep" aria-hidden="true">·</span><b class="hlv-min" data-live-clk="'+g.id+'">'+esc(hlvPillTime(g,game))+'</b></div></div>'+
       team(g.away,'away')+'</div>'+
     evHtml+stHtml+
     '<button type="button" class="hlv-more match-open" data-gid="'+g.id+'">לסקירה המלאה והרכבים <span>‹</span></button>'+

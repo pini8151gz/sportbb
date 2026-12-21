@@ -1868,3 +1868,31 @@ i.hlv-card.r{background:#ff3b4e}
 /* export: keep player cutouts at their natural aspect (canvas capture ignores object-fit) */
 .ov2-shot .ov2-kp-ph{width:auto!important;max-width:100%;margin-left:auto;margin-right:auto}
 .ov2-shot .ov2-kp-ph.boxed{width:96px!important}
+
+/* ===== v164: unified LIVE + clock pill on the homepage LIVE tab ===== */
+.hlv-top-spacer{display:block}
+.hlv-clock.hlv-livepill{position:relative;display:inline-flex;align-items:center;gap:6px;direction:ltr;margin-top:2px;padding:5px 12px 5px 10px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(255,59,78,.26),rgba(120,8,24,.42));border:1px solid rgba(255,84,100,.75);color:#fff;
+  font-weight:800;font-size:.82rem;line-height:1;letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap;
+  box-shadow:0 0 0 0 rgba(255,59,78,.45),0 0 14px rgba(255,59,78,.38),inset 0 1px 0 rgba(255,255,255,.10);
+  animation:hlvPillGlow 1.8s ease-in-out infinite}
+.hlv-livepill .hlv-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:#ff4256;box-shadow:0 0 8px rgba(255,66,86,.95)}
+.hlv-livepill .hlv-dot::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:1.5px solid rgba(255,80,96,.85);animation:hlvRadar 1.5s ease-out infinite}
+.hlv-livepill .hlv-live-lbl{font-size:.74rem;font-weight:900;letter-spacing:.09em;color:#fff}
+.hlv-livepill .hlv-sep{color:rgba(255,190,196,.9);font-weight:700;margin:0 -1px}
+.hlv-livepill .hlv-min{font-weight:800;font-size:.84rem;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:.01em;min-width:3.2em;text-align:center}
+.hlv-livepill .hlv-min:empty{display:none}
+.hlv-livepill:has(.hlv-min:empty) .hlv-sep{display:none}
+.hlv-livepill .hlv-live-lbl,.hlv-livepill .hlv-min{animation:hlvTextPulse 1.8s ease-in-out infinite}
+@keyframes hlvPillGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,59,78,.40),0 0 12px rgba(255,59,78,.30),inset 0 1px 0 rgba(255,255,255,.10);border-color:rgba(255,84,100,.62)}50%{box-shadow:0 0 0 5px rgba(255,59,78,.10),0 0 24px rgba(255,59,78,.62),inset 0 1px 0 rgba(255,255,255,.10);border-color:rgba(255,130,142,.98)}}
+@keyframes hlvRadar{0%{transform:scale(.55);opacity:.95}100%{transform:scale(2.3);opacity:0}}
+@keyframes hlvTextPulse{0%,100%{opacity:.86;text-shadow:0 0 0 rgba(255,90,104,0)}50%{opacity:1;text-shadow:0 0 10px rgba(255,96,110,.9),0 0 2px rgba(255,255,255,.35)}}
+@media (prefers-reduced-motion:reduce){.hlv-livepill,.hlv-livepill .hlv-dot::after,.hlv-livepill .hlv-live-lbl,.hlv-livepill .hlv-min{animation:none}}
+
+/* ===== v164: disallowed goal in LIVE tab events ===== */
+.hlv-ico.dis{width:20px}
+.hlv-nogoal{position:relative;display:inline-flex;align-items:center;justify-content:center;font-size:.8rem;filter:grayscale(1);opacity:.75}
+.hlv-nogoal::after{content:"";position:absolute;left:50%;top:50%;width:17px;height:2px;border-radius:2px;background:#ff4256;box-shadow:0 0 0 1px rgba(8,12,20,.85);transform:translate(-50%,-50%) rotate(-45deg)}
+.hlv-ev-name em.hlv-dis-lbl{display:inline-block;margin-inline-start:3px;padding:1px 6px;border-radius:999px;font-size:.66rem;font-weight:700;color:#ff8a96;background:rgba(255,59,78,.14);border:1px solid rgba(255,59,78,.38);white-space:nowrap}
+.hlv-ev-name.hlv-dis{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;white-space:normal;overflow:visible;line-height:1.15}
+.hlv-ev-name.hlv-dis em.hlv-dis-lbl{margin-inline-start:0}

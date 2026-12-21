@@ -1,5 +1,5 @@
 /* ספורט BB — network-first להכל חוץ מאייקונים */
-const CACHE='sportbb-v21';
+const CACHE='sportbb-v22';
 const SHELL=['./manifest.json','./icon.png','./icon-192.png','./favicon-32.png','./og.jpg','./sport.css'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL).catch(()=>{})).then(()=>self.skipWaiting()));
