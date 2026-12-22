@@ -281,7 +281,8 @@ function oddsArrow(t){
 function oddsPillsHtml(o){
   if(!o) return '';
   const n=v=>v==null?'–':String(v);
-  return '<div class="odds-line" dir="ltr"><span class="odds-tag">יחס</span><span><b>1</b>'+n(o.home)+'</span><span><b>X</b>'+n(o.draw)+'</span><span><b>2</b>'+n(o.away)+'</span></div>';
+  /* v165: שורות המשחקים מציגות את הבית מימין והחוץ משמאל — 1 (בית) מימין, 2 (חוץ) משמאל */
+  return '<div class="odds-line" dir="ltr"><span class="odds-tag">יחס</span><span><b>2</b>'+n(o.away)+'</span><span><b>X</b>'+n(o.draw)+'</span><span><b>1</b>'+n(o.home)+'</span></div>';
 }
 function fmtOdds(o){
   if(!o) return '';
@@ -294,9 +295,9 @@ function tvNames(list){
 const TV_FAM={sport1:4,sport2:1,sport3:5273,sport4:5272,sport5:3,one:63,one2:5550};
 const TV_HE={sport1:'ספורט 1',sport2:'ספורט 2',sport3:'ספורט 3',sport4:'ספורט 4',sport5:'ספורט 5',one:'ערוץ ONE',one2:'ONE 2'};
 const TV_LOCAL={
-  sport1:'/tv/bb1.png?v=3',
-  sport2:'/tv/bb2.png?v=3',
-  sport3:'/tv/bb3.png?v=3',
+  sport1:'/tv/bb1.png?v=165', /* v165: bb1.png תוקן — הכיל לוגו ספורט 4 */
+  sport2:'/tv/bb2.png?v=165', /* v165: bb2.png תוקן — הכיל לוגו ספורט 3 */
+  sport3:'/tv/bb3.png?v=165', /* v165: bb3.png תוקן — הכיל לוגו ספורט 2 */
   sport4:'/tv/bb4.png?v=25',
   sport5:'/tv/sport5.png?v=15',
   one:'/tv/one.png?v=4',
@@ -1453,11 +1454,12 @@ function hxOddsHtml(g){
   if(!g.odds||g.started) return '';
   const o=g.odds;
   const n=v=>v==null?'–':esc(String(v));
-  /* אותה מוסכמה כמו oddsPillsHtml: dir=ltr, 1 (בית) משמאל, 2 (חוץ) מימין */
+  /* v165: בכרטיס הבית קבוצת הבית מימין והחוץ משמאל (RTL), לכן 1 (בית) מימין ו-2 (חוץ) משמאל.
+     dir=ltr נשמר כדי שבתוך כל תא התווית תישאר משמאל לערך (1 3.4) */
   return '<div class="hx-odds" dir="ltr">'+
-    '<span class="hx-odd"><b>1</b><em>'+n(o.home)+'</em></span>'+
-    '<span class="hx-odd"><b>X</b><em>'+n(o.draw)+'</em></span>'+
     '<span class="hx-odd"><b>2</b><em>'+n(o.away)+'</em></span>'+
+    '<span class="hx-odd"><b>X</b><em>'+n(o.draw)+'</em></span>'+
+    '<span class="hx-odd"><b>1</b><em>'+n(o.home)+'</em></span>'+
   '</div>';
 }
 function hxCardHtml(g){
@@ -3205,17 +3207,19 @@ function preMatchStatsHtml(g, game, bundle){
   }
   const bo=(game&&game.bestOdds&&game.bestOdds[0])||null;
   if(bo&&bo.options&&bo.options.length>=3){
-    const labs=[g.away.name,'תיקו',g.home.name];
-    const opts=bo.options.slice(0,3);
-    const ordered=[opts[2], opts[1], opts[0]];
+    /* v165: הגריד RTL — התא הראשון מימין = הבית */
+    const byN={}; bo.options.forEach(x=>{ byN[String(x.name||'').trim()]=x; });
+    const o3=bo.options.slice(0,3);
+    const labs=[g.home.name,'תיקו',g.away.name];
+    const ordered=[byN['1']||o3[0], byN['X']||o3[1], byN['2']||o3[2]];
     extra+='<div class="odds-row">'+ordered.map((o,i)=>
       '<div class="glass odds-cell"><div class="ol">'+esc(labs[i]||o.name)+'</div><div class="ov">'+(o.rate&&o.rate.decimal!=null?o.rate.decimal:'—')+'</div></div>'
     ).join('')+'</div>';
   }else if(g.odds){
     extra+='<div class="odds-row">'+
-      '<div class="glass odds-cell"><div class="ol">'+esc(g.away.name)+'</div><div class="ov">'+(g.odds.away??'—')+'</div></div>'+
-      '<div class="glass odds-cell"><div class="ol">תיקו</div><div class="ov">'+(g.odds.draw??'—')+'</div></div>'+
       '<div class="glass odds-cell"><div class="ol">'+esc(g.home.name)+'</div><div class="ov">'+(g.odds.home??'—')+'</div></div>'+
+      '<div class="glass odds-cell"><div class="ol">תיקו</div><div class="ov">'+(g.odds.draw??'—')+'</div></div>'+
+      '<div class="glass odds-cell"><div class="ol">'+esc(g.away.name)+'</div><div class="ov">'+(g.odds.away??'—')+'</div></div>'+
       '</div>';
   }
   const pulseH=recentPulse(homeRecent, g.home.id);
@@ -3441,9 +3445,11 @@ async function buildMatchDetail(g){
   let odds='';
   const bo=(game&&game.bestOdds&&game.bestOdds[0])||null;
   if(bo&&bo.options&&bo.options.length>=3){
-    const labs=[g.away.name,'תיקו',g.home.name];
+    /* v165: הגריד RTL — התא הראשון מימין = הבית */
+    const byN={}; bo.options.forEach(x=>{ byN[String(x.name||'').trim()]=x; });
     const opts=bo.options.slice(0,3);
-    const ordered=opts.length>=3?[opts[2], opts[1], opts[0]]:opts;
+    const labs=[g.home.name,'תיקו',g.away.name];
+    const ordered=opts.length>=3?[byN['1']||opts[0], byN['X']||opts[1], byN['2']||opts[2]]:opts;
     odds='<div class="odds-row">'+ordered.map((o,i)=>
       '<div class="glass odds-cell"><div class="ol">'+esc(labs[i]||o.name)+'</div><div class="ov">'+(o.rate&&o.rate.decimal!=null?o.rate.decimal:'—')+'</div></div>'
     ).join('')+'</div>';
