@@ -1766,6 +1766,15 @@ function patchLiveScore(g){
   document.querySelectorAll('.match-open[data-gid="'+id+'"] .minute').forEach(el=>{
     if(g.isLive){ el.setAttribute('data-live-clk',id); el.setAttribute('data-clk-pre','● '); el.textContent='● '+liveClock(g); }
   });
+  document.querySelectorAll('.rc-card[data-gid="'+id+'"]').forEach(rc=>{
+    if(g.started){
+      const sh=rc.querySelector('.rc-sc-h'), sa=rc.querySelector('.rc-sc-a');
+      if(sh) sh.textContent=g.home.score??0;
+      if(sa) sa.textContent=g.away.score??0;
+    }
+    const pf=rc.querySelector('.rc-prog-fill');
+    if(pf&&g.isLive) pf.style.width=liveProgressPct(g)+'%';
+  });
   const tk=document.querySelector('.ticket.match-open[data-gid="'+id+'"]');
   if(tk&&g.started){
     const ss=tk.querySelectorAll('.tk-score');
@@ -4396,14 +4405,102 @@ function filterBySearch(games,q){
 function emptyResults(q){
   return '<div class="glass state-msg">אין משחקים ביום הזה</div>';
 }
+function liveProgressPct(g){
+  if(!g||!g.isLive) return 0;
+  const disp=String(g.gameTimeDisplay||'');
+  const st=String(g.statusText||'');
+  if(/מחצית|הפסקה|^HT$|Break/i.test(disp)||/מחצית|הפסקה/.test(st)) return 50;
+  let mins=null;
+  const c=g._clk;
+  if(c&&!c.pause){
+    const elapsed=Math.max(0,Math.floor((Date.now()-c.t)/60000));
+    mins=(c.min||0)+(c.stoppage?(c.extra||0):0)+elapsed;
+  }
+  if(mins==null&&g.gameTime!=null&&!isNaN(Number(g.gameTime))) mins=Number(g.gameTime);
+  if(mins==null){
+    const m=disp.match(/(d+)/);
+    if(m) mins=+m[1];
+  }
+  if(mins==null||mins<0) mins=5;
+  return Math.max(4,Math.min(100,Math.round((mins/90)*100)));
+}
+function resultsCardHtml(g){
+  const isLive=!!g.isLive;
+  const started=!!g.started;
+  const isDone=!!g.isDone||(started&&!isLive);
+  const label=esc((g.home.name||'')+' נגד '+(g.away.name||''));
+  const hasTv=tvsOf(g).length>0;
+  const tvBlock=hasTv?'<span class="rc-tv">'+tvHtml(g)+'</span>':'';
+
+  let statusInner='';
+  if(isLive){
+    statusInner='<span class="rc-live-pill"><i class="rc-live-dot"></i>LIVE</span>'+
+      '<span class="rc-live-time" dir="ltr" data-live-clk="'+g.id+'">'+esc(liveClock(g)||'חי')+'</span>'+
+      tvBlock;
+  }else if(isDone){
+    const ko=kickoffOf(g);
+    statusInner='<span class="rc-done-label">הסתיים</span>'+
+      (ko?'<span class="rc-done-time" dir="ltr">'+esc(ko)+'</span>':'')+
+      tvBlock;
+  }else{
+    statusInner='<span class="rc-pre-label">טרם התחיל</span>'+
+      '<span class="rc-kickoff" dir="ltr">'+esc(kickoffOf(g)||g.statusText||'—')+'</span>'+
+      tvBlock;
+  }
+
+  const hScore=g.home&&g.home.score!=null?g.home.score:0;
+  const aScore=g.away&&g.away.score!=null?g.away.score:0;
+  const hWin=isDone&&hScore>aScore;
+  const aWin=isDone&&aScore>hScore;
+
+  const teamsHtml='<span class="rc-teams">'+
+    '<span class="rc-team'+(hWin?' is-win':'')+(aWin?' is-lose':'')+'">'+
+      logoImg(g.home.id,'tlogo rc-crest')+
+      '<span class="rc-tname">'+esc(shortName(g.home.name))+'</span>'+
+    '</span>'+
+    '<span class="rc-team'+(aWin?' is-win':'')+(hWin?' is-lose':'')+'">'+
+      logoImg(g.away.id,'tlogo rc-crest')+
+      '<span class="rc-tname">'+esc(shortName(g.away.name))+'</span>'+
+    '</span>'+
+  '</span>';
+
+  let leftHtml='';
+  if(started){
+    leftHtml='<span class="rc-left"><span class="rc-score-box" dir="ltr">'+
+      '<span class="rc-sc rc-sc-h'+(hWin?' is-win':'')+'">'+hScore+'</span>'+
+      '<span class="rc-sc-div"></span>'+
+      '<span class="rc-sc rc-sc-a'+(aWin?' is-win':'')+'">'+aScore+'</span>'+
+    '</span></span>';
+  }else if(g.odds&&(g.odds.home!=null||g.odds.draw!=null||g.odds.away!=null)){
+    const fv=v=>v==null?'–':String(v);
+    leftHtml='<span class="rc-left"><span class="rc-odds" dir="ltr">'+
+      '<span class="rc-odd-pill"><span class="rc-odd-k">1</span><span class="rc-odd-v">'+esc(fv(g.odds.home))+'</span></span>'+
+      '<span class="rc-odd-pill"><span class="rc-odd-k">X</span><span class="rc-odd-v">'+esc(fv(g.odds.draw))+'</span></span>'+
+      '<span class="rc-odd-pill"><span class="rc-odd-k">2</span><span class="rc-odd-v">'+esc(fv(g.odds.away))+'</span></span>'+
+    '</span></span>';
+  }
+
+  const progHtml=isLive
+    ?'<span class="rc-prog-track"><span class="rc-prog-fill" style="width:'+liveProgressPct(g)+'%"></span></span>'
+    :'';
+
+  return '<button type="button" class="rc-card match-open'+(isLive?' is-live':'')+(isDone?' is-done':'')+'" data-gid="'+g.id+'" aria-label="'+label+'">'+
+    '<span class="rc-main">'+
+      '<span class="rc-status">'+statusInner+'</span>'+
+      teamsHtml+
+      leftHtml+
+    '</span>'+
+    progHtml+
+  '</button>';
+}
 function sectionByLeague(games){
   const groups=groupByCompetition(games);
   return groups.map(gr=>{
     const cid=gr.games[0]&&gr.games[0].competitionId;
-    return '<section class="glass league-group"><div class="league-header '+(gr.israeli?'israel':'')+'">'+
-    leagueLogoImg(cid)+'<span>'+esc(gr.name)+'</span></div>'+
-    gr.games.sort((a,b)=>new Date(a.startTime)-new Date(b.startTime)).map(gameRowHtml).join('')+
-    '</section>';
+    return '<section class="rc-league-group"><div class="league-header rc-league-head '+(gr.israeli?'israel':'')+'">'+
+    leagueLogoImg(cid)+'<span>'+esc(gr.name)+'</span></div><div class="rc-list">'+
+    gr.games.sort((a,b)=>new Date(a.startTime)-new Date(b.startTime)).map(resultsCardHtml).join('')+
+    '</div></section>';
   }).join('');
 }
 function hourRowHtml(g){
@@ -4433,7 +4530,7 @@ function sectionByHour(games){
     return new Date(a.startTime||0)-new Date(b.startTime||0);
   });
   if(!list.length) return '';
-  return '<div class="hour-list glass">'+list.map(hourRowHtml).join('')+'</div>';
+  return '<div class="rc-list">'+list.map(resultsCardHtml).join('')+'</div>';
 }
 function resultsHtml(games){
   return resultsGroup==='hour'?sectionByHour(games):sectionByLeague(games);
