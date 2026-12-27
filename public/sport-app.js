@@ -4523,6 +4523,18 @@ function hourRowHtml(g){
     '<span class="hr-side">'+(g.isLive?'<span class="hr-live">● חי</span>':'')+(tvsOf(g).length?tvHtml(g):'')+'</span>'+
     '</button>';
 }
+function rcSectionHead(title, count, kind){
+  const pulseSvg='<svg class="rc-sec-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="2 12 6 12 9 4 15 20 18 12 22 12"/></svg>';
+  const clockSvg='<svg class="rc-sec-ico is-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+  const checkSvg='<svg class="rc-sec-ico is-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+  const ico=kind==='live'?pulseSvg:(kind==='upcoming'?clockSvg:checkSvg);
+  const rightTag=kind==='live'?'<span class="rc-sec-live"><span>LIVE</span><i class="rc-sec-dot"></i></span>':'';
+  return '<div class="rc-sec-head'+(kind==='live'?' is-live':'')+'">'+
+    '<span class="rc-sec-title">'+ico+'<span>'+esc(title)+'</span><span class="rc-sec-cnt">'+count+'</span></span>'+
+    '<span class="rc-sec-line"></span>'+
+    rightTag+
+  '</div>';
+}
 function sectionByHour(games){
   const list=(games||[]).slice().sort((a,b)=>{
     if(a.isLive!==b.isLive) return a.isLive?-1:1;
@@ -4530,13 +4542,29 @@ function sectionByHour(games){
     return new Date(a.startTime||0)-new Date(b.startTime||0);
   });
   if(!list.length) return '';
-  return '<div class="rc-list">'+list.map(resultsCardHtml).join('')+'</div>';
+  const live=list.filter(g=>g.isLive);
+  const upcoming=list.filter(g=>!g.isLive&&!g.isDone&&!g.started);
+  const done=list.filter(g=>!g.isLive&&(g.isDone||g.started));
+  let out='';
+  if(live.length) out+=rcSectionHead('עכשיו במגרשים', live.length, 'live')+'<div class="rc-list">'+live.map(resultsCardHtml).join('')+'</div>';
+  if(upcoming.length) out+=rcSectionHead('בהמשך היום', upcoming.length, 'upcoming')+'<div class="rc-list">'+upcoming.map(resultsCardHtml).join('')+'</div>';
+  if(done.length) out+=rcSectionHead('הסתיימו', done.length, 'done')+'<div class="rc-list">'+done.map(resultsCardHtml).join('')+'</div>';
+  return out;
 }
 function resultsHtml(games){
   return resultsGroup==='hour'?sectionByHour(games):sectionByLeague(games);
 }
 function paintResultsGroupChips(){
-  document.querySelectorAll('[data-rgroup]').forEach(b=>b.classList.toggle('on', b.dataset.rgroup===resultsGroup));
+  const trophySvg='<svg class="rg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>';
+  const clockSvg='<svg class="rg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+  document.querySelectorAll('[data-rgroup]').forEach(b=>{
+    const rg=b.dataset.rgroup;
+    if(!b.querySelector('.rg-ico')){
+      if(rg==='league') b.innerHTML=trophySvg+'<span>לפי ליגה</span>';
+      else if(rg==='hour') b.innerHTML=clockSvg+'<span>לפי שעה</span>';
+    }
+    b.classList.toggle('on', rg===resultsGroup);
+  });
 }
 const squadCache=new Map();
 async function fetchSquad(tid){
