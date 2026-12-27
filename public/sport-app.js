@@ -2484,8 +2484,9 @@ function enrichLineupMember(m, memMap){
   return{
     id:info.athleteId||m.athleteId||info.id||m.id||null,
     pid:m.id,
-    name:m.name||info.name||info.shortName||'',
+    name:String(m.name||info.name||info.shortName||'').replace(/`/g,"'"),
     num:m.jerseyNumber??info.jerseyNumber??m.jerseyNum??info.jerseyNum??'',
+    captain:!!(m.isCaptain||m.captain||info.isCaptain||info.captain),
     pos:(m.position&&m.position.name)||'',
     formPos:(m.formation&&m.formation.name)||'',
     doubtful:!!m.isDoubtful || /ספק|Doubt|שאלה/i.test(m.statusText||''),
@@ -2747,7 +2748,10 @@ function predictLineup(pack, athletes, currentLu){
 function shortPlayerName(name){
   const p=String(name||'').trim().split(/\s+/).filter(Boolean);
   if(!p.length)return'';
-  return p.length===1?p[0]:p[p.length-1];
+  if(p.length===1)return p[0];
+  const prev=p[p.length-2];
+  if(p.length>=3 && /^(בן|בר|אבו|אל|דה|ואן|די|לה|סן|דל)$/.test(prev)) return prev+' '+p[p.length-1];
+  return p[p.length-1];
 }
 function layoutPitch(players,side,formation){
   const band=side==='home'?{y0:54,y1:91}:{y0:9,y1:46};
@@ -2824,6 +2828,7 @@ function pitchSide(lineup,side){
     html.push('<button type="button" class="pp '+side+' player-open'+(p.doubtful?' doubt':'')+'" data-aid="'+(p.id||'')+'" data-aname="'+esc(p.name||'')+'" style="left:'+x+'%;top:'+y+'%;z-index:'+Math.round(y)+'">'+
       '<span class="pp-face">'+playerImg(p.id,p.name,42)+
       (p.num!==''&&p.num!=null?'<span class="pn-num">'+esc(String(p.num))+'</span>':'')+
+      (p.captain?'<span class="pp-cap" title="קפטן">C</span>':'')+
       (rt!=null?'<span class="rt '+rateClass(rt)+'">'+rt.toFixed(1)+'</span>':'')+
       (p.doubtful?'<span class="pp-doubt">ספק</span>':'')+
       '</span>'+
@@ -3421,6 +3426,16 @@ async function buildMatchDetail(g){
 
   let homeL=game?extractLineup(game.homeCompetitor, memMap):null;
   let awayL=game?extractLineup(game.awayCompetitor, memMap):null;
+  /* v178: official captains fallback for derby 4886926 when 365 omits isCaptain */
+  const offCaps={'4886926':{home:5,away:42}}[String(g.id)];
+  if(offCaps){
+    if(homeL&&homeL.players&&!homeL.players.some(p=>p.captain)){
+      const c=homeL.players.find(p=>Number(p.num)===offCaps.home); if(c) c.captain=true;
+    }
+    if(awayL&&awayL.players&&!awayL.players.some(p=>p.captain)){
+      const c=awayL.players.find(p=>Number(p.num)===offCaps.away); if(c) c.captain=true;
+    }
+  }
   const hasXI=l=>!!(l&&l.players&&l.players.filter(p=>p&&p.name).length>=7);
   const needH=!hasXI(homeL), needA=!hasXI(awayL);
   if(needH||needA){

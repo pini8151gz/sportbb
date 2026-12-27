@@ -2775,3 +2775,6 @@ i.hlv-card.r{background:#ff3b4e}
   box-shadow:0 0 8px rgba(198,255,63,0.75) !important;
   animation:rcPulse 1.4s ease-in-out infinite !important;
 }
+
+/* v128: captain badge on lineup pitch */
+.pp .pp-cap{position:absolute;top:-3px;right:-6px;min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:#F5C518;color:#0A0E14;font-size:.55rem;font-weight:900;line-height:16px;text-align:center;border:1.5px solid #0A0E14;box-shadow:0 1px 4px rgba(0,0,0,.55);z-index:4}
