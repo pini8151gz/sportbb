@@ -2174,3 +2174,17 @@ i.hlv-card.r{background:#ff3b4e}
   border-radius:999px;padding:3px 11px;white-space:nowrap;
 }
 .hlv-card.is-pre .hlv-board{margin:12px 0 14px}
+/* v169: clickable broadcast link in overview referee card */
+#team-sheet a.ov2-ref-tv.is-link{
+  text-decoration:none;color:inherit;cursor:pointer;
+  padding:6px 10px 6px 8px;border-radius:12px;
+  background:rgba(196,255,42,.06);border:1px solid rgba(196,255,42,.22);
+  transition:background .16s ease,border-color .16s ease,transform .14s ease;
+}
+#team-sheet a.ov2-ref-tv.is-link:hover,#team-sheet a.ov2-ref-tv.is-link:active{
+  background:rgba(196,255,42,.13);border-color:rgba(196,255,42,.45);transform:scale(.98);
+}
+#team-sheet .ov2-ref-tv-go{
+  display:inline-flex;align-items:center;gap:3px;margin-top:2px;
+  font-size:.66rem;font-weight:800;color:#C4FF2A;letter-spacing:.01em;
+}

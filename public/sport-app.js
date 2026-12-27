@@ -7920,6 +7920,54 @@ function ov2RefBadge(){
   '</svg>';
 }
 /* v168b: broadcast channel of the match, shown on the left side of the referee card. */
+/* v169: outbound Famelack deep links per Israeli broadcaster (link out only, no embed/proxy) */
+const FAMELACK_BASE='https://famelack.com/tv/il/';
+const FAMELACK_IL={
+  sport5:'TSUySSswFBAHkn',
+  sport5plus:'KlLY27uzQ3F3g8',
+  sport5live:'H0o6v8eE0n9YMt',
+  sport5gold:'ZanYJ2vfXnSlmk',
+  sport5stars:'FMv8xIVAbtYrvw',
+  sport5max:'t6PCF2kvsvMDhP',
+  sport54k:'me8kbxGARYR2Qj',
+  one:'U0Luj4dEMgU1Sf',
+  one2:'Fj8CbrX1zlNIod',
+  kan11:'LhZndlIRjXe2MN',
+  keshet12:'Y1iibzqBP4JtcH',
+  channel13:'OxqDpNnYgAPFde',
+  now14:'9JfMUyW3Js7KeX'
+};
+const FAMELACK_BY_ID={
+  2:'sport5',
+  3:'sport5',
+  5:'sport5',
+  5549:'sport5',
+  8867:'sport5',
+  63:'one',
+  5550:'one2'
+};
+function famelackUrlOf(t){
+  if(!t) return '';
+  const raw=normTvName((t.rawName||'')+' '+(t.name||''));
+  const rid=Number(t.rawId!=null?t.rawId:t.id)||0;
+  let k='';
+  if(/(?:^|\s)(?:one|וואן)\s*2(?:\s|$)/.test(raw) || t.key==='one2' || rid===5550) k='one2';
+  else if(/(?:^|\s)(?:ערוץ\s*)?(?:one|וואן)(?!\s*2)(?:\s|$)/.test(raw) || t.key==='one' || rid===63) k='one';
+  else if(/כאן\s*11|kan\s*11/.test(raw)) k='kan11';
+  else if(/קשת\s*12|keshet\s*12|ערוץ\s*12/.test(raw)) k='keshet12';
+  else if(/רשת\s*13|ערוץ\s*13|reshet\s*13|channel\s*13/.test(raw)) k='channel13';
+  else if(/עכשיו\s*14|ערוץ\s*14|now\s*14|channel\s*14/.test(raw)) k='now14';
+  else if(t.key==='sport5' || /ספורט\s*5|sport\s*5|ערוץ\s*הספורט|5\s*(live|plus|gold|stars|max|לייב|פלוס|גולד|סטארס|מקס|\+|4k)/.test(raw) || FAMELACK_BY_ID[rid]){
+    if(/4k/.test(raw)) k='sport54k';
+    else if(/live|לייב/.test(raw)) k='sport5live';
+    else if(/plus|פלוס|\+/.test(raw)) k='sport5plus';
+    else if(/gold|גולד/.test(raw)) k='sport5gold';
+    else if(/stars|סטארס/.test(raw)) k='sport5stars';
+    else if(/max|מקס/.test(raw)) k='sport5max';
+    else k=FAMELACK_BY_ID[rid]||'sport5';
+  }
+  return (k && FAMELACK_IL[k]) ? (FAMELACK_BASE+FAMELACK_IL[k]) : '';
+}
 function ov2RefTvHtml(g){
   const list=tvsOf(g);
   const t=list&&list[0];
@@ -7927,10 +7975,15 @@ function ov2RefTvHtml(g){
   const src=tvSrcOf(t);
   const name=t.name||t.rawName||'';
   if(!src && !name) return '';
-  return '<div class="ov2-ref-tv">'+
-    (src?'<img class="ov2-ref-tv-logo" src="'+src+'" alt="'+esc(name)+'" decoding="async" onerror="this.style.display=\'none\'">':'')+
-    '<div class="ov2-ref-tv-txt"><span class="k">שידור</span>'+(name?'<b>'+esc(name)+'</b>':'')+'</div>'+
-  '</div>';
+  const href=famelackUrlOf(t);
+  const inner=(src?'<img class="ov2-ref-tv-logo" src="'+src+'" alt="'+esc(name)+'" decoding="async" onerror="this.style.display=\'none\'">':'')+
+    '<div class="ov2-ref-tv-txt"><span class="k">שידור</span>'+(name?'<b>'+esc(name)+'</b>':'')+
+    (href?'<span class="ov2-ref-tv-go">לצפייה ↗</span>':'')+
+    '</div>';
+  if(href){
+    return '<a class="ov2-ref-tv is-link" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer nofollow" aria-label="לצפייה בשידור '+esc(name)+'">'+inner+'</a>';
+  }
+  return '<div class="ov2-ref-tv">'+inner+'</div>';
 }
 function ov2RefPhotoFail(img){ const ph=img&&img.parentElement; if(!ph) return; ph.className='ov2-ref-ph ov2-ref-badge'; ph.setAttribute('aria-hidden','true'); ph.innerHTML=ov2RefBadge(); const card=ph.closest('.ov2-ref'); if(card) card.classList.remove('ov2-ref-hasphoto'); }
 function ov2RefShell(g, game){
