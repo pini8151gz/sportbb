@@ -113,10 +113,8 @@ function jerYmd(offsetDays=0){
   return new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+offsetDays*86400000));
 }
 let _ldn=0;
-function kickLoader(){
-  return '<div class="kick-loader" role="status" aria-label="טוען">'+
-    '<div class="nx" aria-hidden="true"><span class="nx-sweep"></span><span class="nx-ring"></span><span class="nx-ring d2"></span><b></b></div>'+
-    '</div>';
+function kickLoader(sm){
+  return '<div class="kick-loader'+(sm?' sm':'')+'" role="status" aria-label="טוען"><div class="b3" aria-hidden="true"><i class="b3-glow"></i><span class="b3-stage"><span class="b3-ball"><span class="b3-roll"><svg class="b3-pat" viewBox="0 0 100 100" aria-hidden="true"><g class="b3-hx"><polygon points="14.8,63.2 7.5,59.9 9.5,69.6 18.8,82.5 26.2,85.7 24.2,76.1"/><polygon points="24.4,18.1 26.4,11.9 19,18.4 9.6,31.2 7.6,37.3 14.9,30.8"/><polygon points="78.2,83.3 70.3,81.6 55.2,86.3 47.8,92.9 55.6,94.7 70.8,89.9"/><polygon points="21.4,47.6 16.8,61.4 26.1,74.3 40,73.4 44.6,59.5 35.3,46.7"/><polygon points="63.8,56.1 48.6,60.9 44,74.7 54.6,83.8 69.8,79 74.4,65.2"/><polygon points="35.3,42.5 44.7,29.8 40.2,18 26.3,18.9 16.9,31.6 21.4,43.4"/><polygon points="70,15 54.9,9.9 44.2,16.7 48.7,28.5 63.9,33.5 74.5,26.8"/><polygon points="91.6,65.2 93.6,59 93.7,43.2 91.7,33.5 89.6,39.7 89.6,55.5"/><polygon points="87.6,39.2 77,30.2 66.3,36.9 66.3,52.8 76.9,61.8 87.5,55.1"/></g><g class="b3-pn"><polygon points="27.2,77.6 29.2,87.3 44.4,92.3 51.8,85.7 41.2,76.7"/><polygon points="41.4,15.2 52,8.4 44.7,5.2 29.5,10 27.4,16.2"/><polygon points="6.9,56.3 14.2,59.6 18.8,45.7 14.3,34 6.9,40.5"/><polygon points="47.6,57.3 62.8,52.5 62.8,36.7 47.7,31.7 38.2,44.4"/><polygon points="73.2,15.5 77.7,27.3 88.3,36.3 90.4,30.1 81,17.3"/><polygon points="88.2,58.5 77.6,65.2 73,79.1 80.8,80.9 90.2,68.1"/></g></svg></span><i class="b3-shade"></i></span></span><i class="b3-shadow"></i><i class="b3-pitch"></i></div></div>';
 }
 function goalLoaderHtml(){
   return '<div class="goal-loader" role="status" aria-label="טוען משחקים" style="--p:8%">'+
@@ -2824,7 +2822,7 @@ function recentPulse(recent, teamId){
     gf+=my||0; ga+=op||0;
     if(my>op) w++; else if(my<op) l++; else d++;
     if(op===0) cs++;
-    return {cls:my>op?'w':my<op?'l':'d', txt:my+'–'+op, opp:shortName(isHome?(a.name||''):(h.name||''),10)};
+    return {cls:my>op?'w':my<op?'l':'d', txt:my+'–'+op, opp:shortName(isHome?(a.name||''):(h.name||''),10), oppId:isHome?a.id:h.id};
   });
   const n=list.length||1;
   return {n:list.length, gf, ga, w, d, l, cs, avgGf:(list.length?(gf/n).toFixed(1):'—'), avgGa:(list.length?(ga/n).toFixed(1):'—'), lines};
@@ -3472,7 +3470,7 @@ async function buildMatchDetail(g){
     h2h+='<div class="pos-title" style="padding-inline:18px">מפגשים קודמים</div><section class="glass league-group">'+
       h2hMeetingsOf(g, meetings).slice(0,8).map(h2hRowHtml).join('')+'</section>';
   }
-  if(!h2h) h2h='<div data-lazy-h2h="1">'+kickLoader()+'</div>';
+  if(!h2h) h2h='<div data-lazy-h2h="1">'+kickLoader(1)+'</div>';
 
   let missing='';
   const missH=(homeL&&homeL.missing)||[], missA=(awayL&&awayL.missing)||[];
@@ -3515,9 +3513,9 @@ async function buildMatchDetail(g){
     '</div>'+
     '<div class="fx-panel'+(startTab==='overview'?' on':'')+'" data-fx-panel="overview">'+ov2OverviewHtml(g, game, preBundle, events, meta)+ifTable+'</div>'+
     '<div class="fx-panel'+(startTab==='stats'?' on':'')+'" data-fx-panel="stats">'+tabShareBtn('stats')+spicyHtml+(stats.strip||'')+stats.html+'</div>'+
-    '<div class="fx-panel'+(startTab==='lineup'?' on':'')+'" data-fx-panel="lineup"'+(startTab==='lineup'?'':' data-lazy="lineup"')+'>'+(startTab==='lineup'?tabShareBtn('lineup')+pitch+ratings+lineupExtras:'')+'</div>'+
+    '<div class="fx-panel'+(startTab==='lineup'?' on':'')+'" data-fx-panel="lineup"'+(startTab==='lineup'?'':' data-lazy="lineup"')+'>'+(startTab==='lineup'?lineupHead(tabShareBtn('lineup'),pitch)+ratings+lineupExtras:'')+'</div>'+
     '<div class="fx-panel" data-fx-panel="h2h">'+h2h+'</div>'+
-    '<div class="fx-panel" data-fx-panel="table" data-lazy-table="1">'+kickLoader()+'</div>'+
+    '<div class="fx-panel" data-fx-panel="table" data-lazy-table="1">'+kickLoader(1)+'</div>'+
     '</div>';
 }
 async function loadFeatured(quiet){
@@ -3603,7 +3601,7 @@ document.addEventListener('click',e=>{
   const tab=t.dataset.fxTab;
   const pan=wrap.querySelector('[data-fx-panel="'+tab+'"]');
   if(tab==='lineup' && pan && pan.dataset.lazy==='lineup' && lastDetail){
-    pan.innerHTML=tabShareBtn('lineup')+(lastDetail.pitch||'')+(lastDetail.ratings||'')+(lastDetail.bench||'');
+    pan.innerHTML=lineupHead(tabShareBtn('lineup'),lastDetail.pitch||'')+(lastDetail.ratings||'')+(lastDetail.bench||'');
     delete pan.dataset.lazy;
   }
   if(tab==='h2h' && pan && pan.querySelector('[data-lazy-h2h]')) fillH2h(wrap.dataset.gid, pan);
@@ -4347,7 +4345,16 @@ function firstLegCaption(g){
 }
 function tabShareBtn(kind){
   const lab={overview:'שיתוף סקירה',stats:'שיתוף נתונים',lineup:'שיתוף הרכב'}[kind]||'שיתוף';
-  return '<button type="button" class="tab-share js-tab-share" data-share="'+kind+'"><span class="tab-share-3d" aria-hidden="true"></span><span>'+esc(lab)+'</span></button>';
+  /* T-14: lineup share button gets the bottom-bar share icon (svg, so the label span stays the first <span>) */
+  const ico=kind==='lineup'&&typeof ov2Ico==='function'?ov2Ico('share'):'';
+  return '<button type="button" class="tab-share js-tab-share" data-share="'+kind+'"><span class="tab-share-3d" aria-hidden="true"></span>'+ico+'<span>'+esc(lab)+'</span></button>';
+}
+/* T-14: lineup share button + «הרכב משוער/רשמי» badge on one row */
+function lineupHead(btn, pitchHtml){
+  pitchHtml=pitchHtml||'';
+  const m=/^<div class="probable-banner[^"]*">[\s\S]*?<\/div>/.exec(pitchHtml);
+  if(!m) return btn+pitchHtml;
+  return '<div class="lu-head">'+m[0]+btn+'</div>'+pitchHtml.slice(m[0].length);
 }
 function spicyStatsLines(g, game){
   const out=[];
@@ -7410,7 +7417,7 @@ function ov2HeroHtml(g, game){
   const rn=g.roundNum||(game&&game.roundNum)||null;
   const rname=(game&&game.roundName)||g.roundName||'מחזור';
   const roundTxt=rn?(rname+' '+rn):'';
-  const tv=tvsOf(g).length?'<div class="ov2-tv">'+tvHtml(g)+'</div>':'<div class="ov2-tv"></div>';
+  /* v167: hero TV logo removed (duplicate of the broadcast block in the referee card) */
   const team=(t,side)=>'<button type="button" class="ov2-team team-open" data-tid="'+(t.id||'')+'" data-tname="'+esc(t.name)+'">'+
     '<img src="'+teamLogo(t.id,120)+'" alt="" decoding="async" onerror="this.style.visibility=\'hidden\'"><span class="n">'+esc(String(t.name||'').length>11?ov2ShortTeam(t.name):t.name)+'</span></button>';
   let mid='';
@@ -7431,7 +7438,7 @@ function ov2HeroHtml(g, game){
     '<div class="ov2-top">'+
       '<img class="ov2-brand" src="/share/bb-logo.png?v=14" alt="ספורט BB" decoding="async">'+
       '<div class="ov2-comp">'+esc(comp)+(roundTxt?'<span class="ov2-dot"></span><span>'+esc(roundTxt)+'</span>':'')+'</div>'+
-      tv+
+      '<div class="ov2-tv" aria-hidden="true"></div>'+
     '</div>'+
     '<div class="ov2-main">'+team(g.home,'home')+'<div class="ov2-mid">'+mid+'</div>'+team(g.away,'away')+'</div>'+
     venueLine+
@@ -7652,7 +7659,8 @@ function ov2FormHtml(g, h2hGame){
     const chips=p.lines.slice().reverse().map(l=>{
       const lab=l.cls==='w'?'ניצחון':l.cls==='l'?'הפסד':'תיקו';
       const sc=String(l.txt).replace('–','-');
-      return '<span class="ov2-chip '+l.cls+'" title="'+esc(l.opp||'')+'"><b dir="ltr">'+esc(sc)+'</b><i>'+lab+'</i></span>';
+      const oppLogo=l.oppId?'<img class="ov2-chip-opp" src="'+teamLogo(l.oppId,40)+'" alt="" loading="lazy" decoding="async" onerror="this.style.visibility=\'hidden\'">':'';
+      return '<span class="ov2-chip '+l.cls+'" title="'+esc(l.opp||'')+'">'+oppLogo+'<b dir="ltr">'+esc(sc)+'</b><i>'+lab+'</i></span>';
     }).join('');
     return '<div class="ov2-form-row"><button type="button" class="ov2-form-team team-open" data-tid="'+(team.id||'')+'" data-tname="'+esc(team.name)+'">'+
       '<img src="'+teamLogo(team.id,64)+'" alt="" loading="lazy" decoding="async" onerror="this.style.visibility=\'hidden\'"><span>'+esc(team.name)+'</span></button>'+
@@ -7769,6 +7777,258 @@ function ov2CrewHtml(g){
       r.names.map(n=>'<span class="ov2-crew-pill">'+esc(n)+'</span>').join('')+'</span></div>').join('')+'</div></section>';
 }
 
+/* ---------- v169: עדכונים מהשטח — short sourced flashes about this match ---------- */
+const MU_FEEDS=[
+  {src:'ספורט 5', kind:'newsroom', url:'https://www.sport5.co.il/Ajax/GetNewsRoom.aspx?mode='},
+  {src:'ONE', kind:'rss', url:'https://www.one.co.il/rss'},
+  {src:'וואלה ספורט', kind:'rss', url:'https://rss.walla.co.il/feed/156'},
+  {src:'ynet ספורט', kind:'rss2json', url:'https://www.ynet.co.il/Integration/StoryRss3.xml'},
+  {src:'365Scores', kind:'365', url:''},
+];
+const MU_SRC_CLASS={'ספורט 5':'s5','ONE':'one','וואלה ספורט':'walla','ynet ספורט':'ynet','365Scores':'s365'};
+const muCache=new Map();
+const MU_BASKET=/יורוליג|יורוקאפ|כדורסל|פרקט|גארד|סנטר|ריבאונד|ריב'|אסיסט|אס'|שלשה|שלשות|נק'|נקודות|הרבע|רבע ראשון|ספסל|NBA|קטש|בולדווין|מיציץ|באטלר|סורקין|וואלאס|נס ציונה|היכל|BCL/;
+const MU_OTHER=/נוער|נערים|נערות|נשים|ילדים/;
+const MU_OTHER_DERBY=/חיפה|חיפאי|ירושלים|ירושלמי|באר שבע|ב"ש|פתח תקו|נתניה|אשדוד|סכנין|חדרה|רעננה|ריינג|סלטיק|סקוטל|גלאזגו|גלזגו|מנצ'סטר|לונדון|מילאנו|מדריד|רומא|איסטנבול|בלגרד|אתונה|שנים אחרי/;
+const MU_CITY_ADJ={'תל אביב':'תל אביבי','חיפה':'חיפאי','ירושלים':'ירושלמי','באר שבע':'באר שבעי','פתח תקווה':'פתח תקוואי','פתח תקוה':'פתח תקוואי'};
+function muNorm(s){
+  return String(s||'').replace(/[\u0591-\u05C7]/g,'').replace(/[\u05F4\u05F3"״׳`]/g,'"').replace(/[\u2010-\u2015]/g,'-').replace(/\s+/g,' ').trim();
+}
+function muTeamForms(name){
+  const n=muNorm(name);
+  const out=new Set();
+  if(!n) return out;
+  out.add(n);
+  if(/תל אביב/.test(n)) out.add(n.replace(/תל אביב/g,'ת"א'));
+  if(/פתח תקווה/.test(n)) out.add(n.replace(/פתח תקווה/g,'פתח תקוה'));
+  if(/באר שבע/.test(n)){ out.add(n.replace(/באר שבע/g,'ב"ש')); out.add(n.replace(/באר שבע/g,'באר-שבע')); }
+  return out;
+}
+function muHas(text, forms){
+  for(const f of forms){
+    let i=text.indexOf(f);
+    while(i>=0){
+      const before=i>0?text[i-1]:' ', after=text[i+f.length]||' ';
+      if(!/[\u0590-\u05FF]/.test(before) && !/[\u0590-\u05FF]/.test(after)) return true;
+      i=text.indexOf(f,i+1);
+    }
+  }
+  return false;
+}
+function muCity(name){
+  const n=muNorm(name);
+  const m=n.match(/^(?:הפועל|מכבי|בית"ר|בני|עירוני)\s+(.+)$/);
+  return m?m[1]:'';
+}
+function muContext(g, game){
+  const home=(game&&game.homeCompetitor)||{}, away=(game&&game.awayCompetitor)||{};
+  const hn=home.name||(g.home&&g.home.name)||'', an=away.name||(g.away&&g.away.name)||'';
+  const derby=[];
+  const ch=muCity(hn), ca=muCity(an);
+  if(ch && ch===ca){
+    const adj=MU_CITY_ADJ[ch];
+    if(adj) derby.push('דרבי ה'+adj);
+    derby.push('דרבי '+ch);
+  }
+  const kick=g.startTime?new Date(g.startTime).getTime():NaN;
+  const sportId=(game&&game.sportId)||g.sportId||1;
+  return {H:muTeamForms(hn),A:muTeamForms(an),derby:derby.map(muNorm),kick,sportId};
+}
+function muRelevant(it, ctx){
+  const title=muNorm(it.title), desc=muNorm(it.desc||'');
+  const all=title+' '+desc;
+  if(MU_OTHER.test(all)) return 0;
+  if(ctx.sportId===1 && MU_BASKET.test(all)) return 0;
+  const hT=muHas(title,ctx.H), aT=muHas(title,ctx.A);
+  const hA=hT||muHas(all,ctx.H), aA=aT||muHas(all,ctx.A);
+  const derbyNamed=ctx.derby.some(d=>all.includes(d));
+  const derbyAny=/דרבי/.test(all);
+  if(hA && aA) return 3;
+  if(derbyNamed) return 3;
+  if(derbyAny && (hA||aA)) return 2;
+  /* bare «הדרבי» (e.g. Sport5: «340 שוטרים ו-500 מאבטחים ילוו את הדרבי»): only on a same-city derby,
+     and only if no other derby/city/foreign club is named */
+  if(derbyAny && ctx.derby.length && !MU_OTHER_DERBY.test(all)) return 2;
+  if((hT||aT) && it.kind==='newsroom' && /סגל|הרכב|פצוע|פציעה|יחסר|ייעדר|כשיר|מורחק|שוטר|מאבטח|כרטיסים|אוהדים/.test(title)) return 1;
+  return 0;
+}
+function muIlDate(daysAgo){
+  const d=new Date(Date.now()-daysAgo*86400000);
+  return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',day:'2-digit',month:'2-digit',year:'numeric'}).format(d).replace(/\//g,'.');
+}
+function muIlStamp(dateStr, timeStr){
+  const dm=String(dateStr||'').match(/(\d{2})\.(\d{2})\.(\d{4})/);
+  const tm=String(timeStr||'').match(/(\d{1,2}):(\d{2})/);
+  if(!dm||!tm) return null;
+  const guess=Date.UTC(+dm[3],+dm[2]-1,+dm[1],+tm[1],+tm[2]);
+  const fmt=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Jerusalem',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const parts=Object.fromEntries(fmt.formatToParts(new Date(guess)).map(x=>[x.type,x.value]));
+  const asUTC=Date.UTC(+parts.year,+parts.month-1,+parts.day,(+parts.hour)%24,+parts.minute);
+  return new Date(guess-(asUTC-guess));
+}
+async function muGet(url, ms){
+  const ctrl=new AbortController();
+  const t=setTimeout(()=>ctrl.abort(), ms||7000);
+  try{
+    const r=await fetch(url,{signal:ctrl.signal});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return await r.text();
+  } finally { clearTimeout(t); }
+}
+function muParseNewsroom(html){
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  const out=[];
+  let date='';
+  doc.querySelectorAll('.newsroom-date, .container-message').forEach(el=>{
+    if(el.classList.contains('newsroom-date')){ date=(el.getAttribute('data')||el.textContent||'').trim(); return; }
+    const row=el.querySelector('.newsroom-row');
+    const id=row&&row.getAttribute('title');
+    const ct=el.querySelector('.content-text');
+    if(!id||!ct) return;
+    const clone=ct.cloneNode(true);
+    clone.querySelectorAll('img,video,iframe,.content-img').forEach(x=>x.remove());
+    const text=decodeEntities(clone.textContent||'');
+    if(!text) return;
+    let label=date;
+    if(/^היום/.test(label)) label=muIlDate(0);
+    else if(/^אתמול/.test(label)) label=muIlDate(1);
+    else if(/^שלשום/.test(label)) label=muIlDate(2);
+    const time=(el.querySelector('.newsroom-time')||{}).textContent||'';
+    const a=ct.querySelector('a[href^="http"]');
+    out.push({src:'ספורט 5', kind:'newsroom', title:text, desc:'', link:a?a.href:'https://www.sport5.co.il/NewsRoom#nr'+id, date:muIlStamp(label,time)});
+  });
+  return out;
+}
+function muParseRss(xml, src){
+  const doc=new DOMParser().parseFromString(xml,'text/xml');
+  const out=[];
+  doc.querySelectorAll('item').forEach(it=>{
+    const title=decodeEntities((it.querySelector('title')||{}).textContent||'');
+    if(!title) return;
+    let link=((it.querySelector('link')||{}).textContent||'').trim();
+    link=link.replace(/([?&])ref=rss(&|$)/,'$1').replace(/[?&]$/,'');
+    const pub=(it.querySelector('pubDate')||{}).textContent||'';
+    const desc=decodeEntities(String((it.querySelector('description')||{}).textContent||'').replace(/<[^>]+>/g,' '));
+    const cats=[...it.querySelectorAll('category')].map(c=>c.textContent||'').join(' ');
+    const d=pub?new Date(pub):null;
+    out.push({src, kind:'rss', title, desc:desc+' '+cats+' '+link, link:link||'#', date:d&&!isNaN(d)?d:null});
+  });
+  return out;
+}
+async function muFeed(f){
+  try{
+    if(f.kind==='newsroom') return muParseNewsroom(await muGet(f.url,8000));
+    if(f.kind==='rss') return muParseRss(await muGet(f.url,7000), f.src);
+    if(f.kind==='rss2json'){
+      try{
+        const j=JSON.parse(await muGet('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(f.url)+'&_='+Math.floor(Date.now()/300000),5000));
+        if(j&&j.status==='ok'&&Array.isArray(j.items)) return j.items.filter(x=>x.title).map(x=>{
+          const d=x.pubDate?new Date(String(x.pubDate).replace(' ','T')+'Z'):null;
+          const desc=decodeEntities(String(x.description||x.content||'').replace(/<[^>]+>/g,' '));
+          return {src:f.src, kind:'rss', title:decodeEntities(x.title), desc:desc+' '+(x.link||''), link:x.link||'#', date:d&&!isNaN(d)?d:null};
+        });
+      }catch(e){}
+      try{ return muParseRss(await muGet('https://corsproxy.io/?url='+encodeURIComponent(f.url),4000), f.src); }catch(e){}
+      return [];
+    }
+    if(f.kind==='365'){
+      const d=await fetchJson(API_BASE+'/news/?'+COMMON+'&sports=1', 3*60*1000);
+      const srcMap=new Map((d.newsSources||[]).map(s=>[s.id,s.name]));
+      return (d.news||[]).map(it=>{
+        let src=srcMap.get(it.sourceId)||'365Scores';
+        if(/walla/i.test(src)) src='וואלה ספורט';
+        else if(/sport5/i.test(src)) src='ספורט 5';
+        else if(/ynet/i.test(src)) src='ynet ספורט';
+        else if(/\bone\b/i.test(src)) src='ONE';
+        const dt=it.publishDate?new Date(it.publishDate):null;
+        let link=it.url||'#';
+        try{ const u=new URL(link); [...u.searchParams.keys()].filter(k=>/^utm_/i.test(k)).forEach(k=>u.searchParams.delete(k)); link=u.toString().replace(/\?$/,''); }catch(e){}
+        return {src, kind:'365', title:decodeEntities(it.title||''), desc:'', link, date:dt&&!isNaN(dt)?dt:null};
+      }).filter(x=>x.title);
+    }
+  }catch(e){}
+  return [];
+}
+function muShort(t){
+  t=String(t||'').replace(/\s+/g,' ').trim();
+  if(t.length<=150) return t;
+  const cut=t.slice(0,150);
+  const p=Math.max(cut.lastIndexOf('. '),cut.lastIndexOf(', '),cut.lastIndexOf(' '));
+  return cut.slice(0,p>90?p:150).replace(/[,.:;\s]+$/,'')+'…';
+}
+function muTokens(t){
+  return new Set(muNorm(t).replace(/[^\u0590-\u05FFa-zA-Z0-9" ]/g,' ').split(' ').filter(w=>w.length>2));
+}
+function muSimilar(a,b){
+  const A=muTokens(a), B=muTokens(b);
+  if(!A.size||!B.size) return false;
+  let n=0; A.forEach(w=>{ if(B.has(w)) n++; });
+  return n/Math.min(A.size,B.size)>=0.6;
+}
+function muLinkKey(u){
+  try{ const x=new URL(u); x.searchParams.delete('utm_source'); x.searchParams.delete('utm_medium'); x.searchParams.delete('utm_campaign'); return (x.hostname.replace(/^www\./,'')+x.pathname).replace(/\/$/,''); }catch(e){ return String(u||''); }
+}
+async function muLoad(g, game){
+  const key=String(g.id);
+  const hit=muCache.get(key);
+  if(hit && Date.now()-hit.t<3*60*1000) return hit.p;
+  const p=(async()=>{
+    const ctx=muContext(g, game);
+    if(!isFinite(ctx.kick)) return [];
+    const batches=await Promise.all(MU_FEEDS.map(muFeed));
+    const from=ctx.kick-48*3600000;
+    const to=Math.min(Date.now()+5*60000, ctx.kick+(g.isDone?4:8)*3600000);
+    let items=batches.flat().filter(it=>it.date && it.date.getTime()>=from && it.date.getTime()<=to);
+    items=items.map(it=>({...it, score:muRelevant(it, ctx)})).filter(it=>it.score>0);
+    items.sort((a,b)=>b.date-a.date);
+    const out=[];
+    for(const it of items){
+      const k=muLinkKey(it.link);
+      if(out.some(o=>muLinkKey(o.link)===k || muSimilar(o.title,it.title))) continue;
+      out.push(it);
+      if(out.length>=5) break;
+    }
+    return out;
+  })().catch(()=>[]);
+  muCache.set(key,{t:Date.now(),p});
+  return p;
+}
+function muWhen(d){
+  if(!d) return '';
+  const m=Math.round((Date.now()-d.getTime())/60000);
+  if(m<24*60) return timeAgo(d);
+  const hm=new Intl.DateTimeFormat('he-IL',{timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit',hour12:false}).format(d);
+  const dd=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',day:'2-digit',month:'2-digit',year:'numeric'}).format(d).replace(/\//g,'.');
+  if(dd===muIlDate(1)) return 'אתמול '+hm;
+  return dd.slice(0,5)+' '+hm;
+}
+function ov2UpdatesShell(g){
+  return '<section class="ov2-card ov2-upd" data-ov2-upd="'+g.id+'" hidden></section>';
+}
+function muItemHtml(it){
+  const cls=MU_SRC_CLASS[it.src]||'gen';
+  const href=/^https?:\/\//.test(it.link)?it.link:'#';
+  return '<a class="ov2-upd-item" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+
+    '<span class="ov2-upd-dot" aria-hidden="true"></span>'+
+    '<span class="ov2-upd-body"><span class="ov2-upd-txt" dir="auto">'+esc(muShort(it.title))+'</span>'+
+    '<span class="ov2-upd-meta"><span class="ov2-upd-src '+cls+'">'+esc(it.src)+'</span>'+
+    (it.date?'<time class="ov2-upd-time" datetime="'+it.date.toISOString()+'">'+esc(muWhen(it.date))+'</time>':'')+'</span></span>'+
+    '<span class="ov2-upd-go" aria-hidden="true">‹</span></a>';
+}
+function muCardHtml(items){
+  const ico='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
+  const chev='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.5 10 12.5 15 7.5"/></svg>';
+  const hasMore=items.length>1;
+  const hdInner='<h3><span class="ov2-hi">'+ico+'</span>עדכונים מהשטח</h3>'+
+    '<span class="ov2-hd-side ov2-upd-count"><i class="ov2-upd-live"></i><span>'+items.length+' עדכונים</span>'+
+    (hasMore?'<span class="ov2-upd-chev" aria-hidden="true">'+chev+'</span>':'')+'</span>';
+  const hd=hasMore
+    ?'<button type="button" class="ov2-hd ov2-upd-hd" data-ov2-upd-toggle aria-expanded="false">'+hdInner+'</button>'
+    :'<div class="ov2-hd">'+hdInner+'</div>';
+  const rest=hasMore?'<div class="ov2-upd-more" style="max-height:0"><div class="ov2-upd-more-in">'+items.slice(1).map(muItemHtml).join('')+'</div></div>':'';
+  return hd+'<div class="ov2-upd-list">'+muItemHtml(items[0])+rest+'</div>';
+}
+
 function ov2OverviewHtml(g, game, bundle, events, meta){
   const h2hGame=bundle&&bundle.h2hGame;
   let extra='';
@@ -7780,6 +8040,7 @@ function ov2OverviewHtml(g, game, bundle, events, meta){
     (events||'')+
     ov2WeatherShell(g)+
     ov2RefShell(g, game)+
+    ov2UpdatesShell(g)+
     ov2KeysHtml(g, game)+
     ov2CoachesHtml(g, game)+
     ov2CrewHtml(g)+
@@ -7941,6 +8202,17 @@ async function ov2HydrateRoot(root){
         wx.hidden=false;
       }).catch(()=>{});
     }
+    // match updates (v169)
+    const up=wrap.querySelector('[data-ov2-upd]');
+    if(up && !up.dataset.done){
+      up.dataset.done='1';
+      muLoad(g, game).then(items=>{
+        if(!up.isConnected || !items || !items.length) return;
+        up.innerHTML=muCardHtml(items);
+        up.hidden=false;
+        ov2PrebuildSoon(gid);
+      }).catch(()=>{});
+    }
     // referee
     const rf=wrap.querySelector('[data-ov2-ref]');
     if(rf && !rf.dataset.done){
@@ -8025,6 +8297,28 @@ async function ov2SaveOverview(gid){
   return ov2ExportOverview(String(gid||''), 'save', null);
 }
 document.addEventListener('click', e=>{
+  const t=e.target.closest('[data-ov2-upd-toggle]');
+  if(!t) return;
+  e.preventDefault();
+  const card=t.closest('.ov2-upd');
+  if(!card) return;
+  const more=card.querySelector('.ov2-upd-more');
+  const open=!card.classList.contains('is-open');
+  card.classList.toggle('is-open', open);
+  t.setAttribute('aria-expanded', open?'true':'false');
+  if(more){
+    if(open){
+      more.style.maxHeight=more.scrollHeight+'px';
+    }else{
+      more.style.maxHeight=more.scrollHeight+'px';
+      void more.offsetHeight;
+      more.style.maxHeight='0px';
+    }
+  }
+  const gid=card.dataset.ov2Upd;
+  if(gid) ov2PrebuildSoon(gid);
+});
+document.addEventListener('click', e=>{
   const b=e.target.closest('[data-ov2-act]');
   if(!b) return;
   e.preventDefault();
@@ -8070,7 +8364,7 @@ async function ov2InlineBackgrounds(root){
 function ov2ShotKey(sheet){
   const ov=sheet.querySelector('.ov2');
   const hero=sheet.querySelector('.ov2-hero');
-  return (hero?hero.outerHTML.length:0)+':'+(ov?(ov.textContent||'').length+':'+ov.querySelectorAll('img').length:'0')+':'+(hero?hero.textContent:'');
+  return (hero?hero.outerHTML.length:0)+':'+(ov?(ov.textContent||'').length+':'+ov.querySelectorAll('img').length:'0')+':'+(ov&&ov.querySelector('.ov2-upd.is-open')?'u1':'u0')+':'+(hero?hero.textContent:'');
 }
 /* v166: the sticky שיתוף/שמירה bar is visible on every match tab. If the overview panel is hidden (e.g. the match opened on הרכב),
    its lazy player/coach photos were never loaded or cut out, so the Story showed blank photos. Load + cut them out before cloning. */
