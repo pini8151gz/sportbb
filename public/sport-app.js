@@ -3509,7 +3509,7 @@ async function buildMatchDetail(g){
   const ifTable='';
   lastDetail = {g, game, memMap, homeL, awayL, pitch, ratings, bench:lineupExtras, spicy:spicyStatsLines(g, game)};
   ov2Store.set(String(g.id), {g, game, bundle:preBundle});
-  const startTab = events ? 'overview' : ((g.started && liveStats.has) ? 'stats' : ((!g.started && (hasPitch || missH.length || missA.length)) ? 'lineup' : 'overview'));
+  const startTab = 'overview';
   const spicyHtml=(lastDetail.spicy&&lastDetail.spicy.length)
     ? '<div class="glass spicy-box">'+lastDetail.spicy.map(t=>'<div class="spicy-line">'+esc(t)+'</div>').join('')+'</div>'
     : '';
@@ -8116,12 +8116,76 @@ function tvLinkKeyOf(t){
 }
 function broadcastLinksOf(t){
   const k=tvLinkKeyOf(t);
-  if(!k) return {primary:'', backup:''};
-  const fame=FAMELACK_IL[k] ? (FAMELACK_BASE+FAMELACK_IL[k]) : '';
+  if(!k) return {primary:'', backup:'', fameId:''};
+  const fameId=FAMELACK_IL[k]||'';
+  const fame=fameId ? (FAMELACK_BASE+fameId) : '';
   const nb=NEXTBET7_IL[k] ? (NEXTBET7_BASE+NEXTBET7_IL[k]) : '';
-  if(fame) return {primary:fame, backup:nb};
-  if(nb) return {primary:nb, backup:''};
-  return {primary:'', backup:''};
+  if(fame) return {primary:fame, backup:nb, fameId};
+  if(nb) return {primary:nb, backup:'', fameId:''};
+  return {primary:'', backup:'', fameId:''};
+}
+const _fameHealthCache=new Map(); /* fameId -> {t, ok} */
+let _fameIlListCache=null; /* {t, map} */
+async function _fameFetchTimeout(url, opts, ms){
+  const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+  const timer=ctrl?setTimeout(()=>ctrl.abort(), ms):null;
+  try{
+    return await fetch(url, Object.assign({}, opts||{}, ctrl?{signal:ctrl.signal}:{}));
+  }finally{
+    if(timer) clearTimeout(timer);
+  }
+}
+async function _fameLoadIlMap(){
+  if(_fameIlListCache && Date.now()-_fameIlListCache.t<120000) return _fameIlListCache.map;
+  const res=await _fameFetchTimeout('https://data.famelack.com/tv/countries/il.json', {cache:'no-store'}, 1500);
+  if(!res || !res.ok) throw new Error('il.json '+((res&&res.status)||'fail'));
+  const arr=await res.json();
+  if(!Array.isArray(arr)) throw new Error('il.json bad shape');
+  const map=new Map();
+  for(const ch of arr){ if(ch&&ch.nanoid) map.set(String(ch.nanoid), ch); }
+  _fameIlListCache={t:Date.now(), map};
+  return map;
+}
+async function checkFamelackChannel(fameId){
+  if(!fameId) return false;
+  const cached=_fameHealthCache.get(fameId);
+  if(cached && Date.now()-cached.t<120000) return cached.ok;
+  let ok=false;
+  try{
+    const map=await _fameLoadIlMap();
+    const ch=map.get(String(fameId));
+    const streams=(ch&&ch.sources&&Array.isArray(ch.sources.streams)?ch.sources.streams:[])
+      .concat(ch&&Array.isArray(ch.iptv_urls)?ch.iptv_urls:[])
+      .concat(ch&&Array.isArray(ch.youtube_urls)?ch.youtube_urls:[])
+      .filter(u=>typeof u==='string'&&/^https?:\/\//.test(u));
+    if(ch && streams.length){
+      try{
+        await _fameFetchTimeout(streams[0], {method:'GET', mode:'no-cors', cache:'no-store'}, 1500);
+        ok=true;
+      }catch(e){ ok=false; }
+    }
+  }catch(e){ ok=false; }
+  _fameHealthCache.set(fameId, {t:Date.now(), ok});
+  return ok;
+}
+function ov2CheckBroadcastFallback(root){
+  if(!root) return;
+  root.querySelectorAll('.ov2-ref-tv[data-fb-id][data-fb-backup]').forEach(box=>{
+    if(box.dataset.fbChecked) return;
+    box.dataset.fbChecked='1';
+    const fameId=box.dataset.fbId;
+    const backup=box.dataset.fbBackup;
+    if(!fameId || !backup) return;
+    checkFamelackChannel(fameId).then(ok=>{
+      if(!box.isConnected) return;
+      if(!ok){
+        box.querySelectorAll('a.ov2-ref-tv-3d, a.ov2-ref-tv-name').forEach(a=>{ a.href=backup; });
+        box.dataset.fbActive='backup';
+      }else{
+        box.dataset.fbActive='primary';
+      }
+    }).catch(()=>{});
+  });
 }
 function ov2RefTvHtml(g){
   const list=tvsOf(g);
@@ -8130,7 +8194,7 @@ function ov2RefTvHtml(g){
   const src=tvSrcOf(t);
   const name=t.name||t.rawName||'';
   if(!src && !name) return '';
-  const {primary, backup}=broadcastLinksOf(t);
+  const {primary, backup, fameId}=broadcastLinksOf(t);
   if(!primary){
     return '<div class="ov2-ref-tv">'+
       (src?'<img class="ov2-ref-tv-logo" src="'+src+'" alt="'+esc(name)+'" decoding="async" onerror="this.style.display=\'none\'">':'')+
@@ -8145,12 +8209,10 @@ function ov2RefTvHtml(g){
   const nameEl=name
     ? '<a class="ov2-ref-tv-name" href="'+esc(primary)+'" target="_blank" rel="noopener noreferrer nofollow">'+esc(name)+'</a>'
     : '';
-  const bakEl=backup
-    ? '<a class="ov2-ref-tv-bak" href="'+esc(backup)+'" target="_blank" rel="noopener noreferrer nofollow" aria-label="קישור גיבוי לשידור '+esc(name)+'">גיבוי ↗</a>'
-    : '';
-  return '<div class="ov2-ref-tv is-linked">'+
+  const fbAttrs=(fameId && backup)?(' data-fb-id="'+esc(fameId)+'" data-fb-backup="'+esc(backup)+'"'):'';
+  return '<div class="ov2-ref-tv is-linked"'+fbAttrs+'>'+
     logoTile+
-    '<div class="ov2-ref-tv-txt"><span class="k">שידור</span>'+nameEl+bakEl+'</div>'+
+    '<div class="ov2-ref-tv-txt"><span class="k">שידור</span>'+nameEl+'</div>'+
   '</div>';
 }
 function ov2RefPhotoFail(img){ const ph=img&&img.parentElement; if(!ph) return; ph.className='ov2-ref-ph ov2-ref-badge'; ph.setAttribute('aria-hidden','true'); ph.innerHTML=ov2RefBadge(); const card=ph.closest('.ov2-ref'); if(card) card.classList.remove('ov2-ref-hasphoto'); }
@@ -8974,6 +9036,7 @@ async function ov2HydrateRoot(root){
       if(img.complete) run(); else img.addEventListener('load', run, {once:true});
     });
     // v168b: key players fallback slot (no 365 topPerformers for this match)
+    ov2CheckBroadcastFallback(wrap);
     const cslot=wrap.querySelector('[data-ov2-cup]');
     if(cslot && !cslot.dataset.done){
       cslot.dataset.done='1';
