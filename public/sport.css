@@ -2174,56 +2174,77 @@ i.hlv-card.r{background:#ff3b4e}
   border-radius:999px;padding:3px 11px;white-space:nowrap;
 }
 .hlv-card.is-pre .hlv-board{margin:12px 0 14px}
-/* v171: 3D tappable broadcast logo tile + compact backup link */
-#team-sheet .ov2-ref-tv.is-linked{gap:11px;align-items:center}
+/* v174: polished 3D logo-only broadcast button + pronounced press effect + referee age under name */
+#team-sheet .ov2-ref-age{
+  margin-top:3px;font-size:.78rem;font-weight:700;color:#93a1b3;line-height:1.15;
+}
+#team-sheet .ov2-ref-tv.is-linked{padding:2px 0;align-items:center}
 #team-sheet a.ov2-ref-tv-3d{
-  position:relative;display:inline-flex;align-items:center;justify-content:center;
-  min-width:54px;height:46px;padding:6px 10px;border-radius:14px;
-  text-decoration:none;cursor:pointer;
-  background:linear-gradient(165deg,rgba(36,48,68,.95) 0%,rgba(17,24,36,.98) 58%,rgba(10,15,24,1) 100%);
-  border:1px solid rgba(196,255,42,.42);
+  position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;
+  min-width:74px;height:54px;padding:8px 14px;border-radius:16px;
+  text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  background:linear-gradient(168deg,rgba(46,62,88,.96) 0%,rgba(20,29,44,.98) 54%,rgba(9,14,23,1) 100%);
+  border:1.5px solid rgba(196,255,42,.5);
   box-shadow:
-    inset 0 1.5px 0 rgba(255,255,255,.28),
-    inset 0 -2px 4px rgba(0,0,0,.55),
-    0 5px 0 #09101a,
-    0 8px 16px rgba(0,0,0,.55),
-    0 0 18px rgba(196,255,42,.2);
-  transform:perspective(260px) translateY(-1px);
-  transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease,border-color .16s ease;
+    inset 0 2px 0 rgba(255,255,255,.34),
+    inset 0 -3px 5px rgba(0,0,0,.62),
+    0 6px 0 #070c14,
+    0 12px 24px rgba(0,0,0,.64),
+    0 0 22px rgba(196,255,42,.26);
+  transform:perspective(280px) translateY(-1.5px);
+  transition:transform .14s cubic-bezier(.2,.85,.25,1),box-shadow .14s ease,border-color .14s ease,filter .14s ease;
 }
 #team-sheet a.ov2-ref-tv-3d::before{
-  content:"";position:absolute;inset:1px 2px auto 2px;height:42%;border-radius:12px 12px 6px 6px;
-  background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0));
+  content:"";position:absolute;inset:1.5px 2px auto 2px;height:46%;border-radius:14px 14px 8px 8px;
+  background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.03) 72%,rgba(255,255,255,0));
   pointer-events:none;
 }
+#team-sheet a.ov2-ref-tv-3d::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(circle at 50% 50%,rgba(196,255,42,.48) 0%,rgba(196,255,42,0) 68%);
+  opacity:0;transform:scale(.45);
+  transition:opacity .16s ease,transform .22s cubic-bezier(.2,.8,.2,1);
+}
 #team-sheet a.ov2-ref-tv-3d .ov2-ref-tv-logo{
-  position:relative;z-index:1;height:28px;max-width:74px;
-  filter:drop-shadow(0 2px 4px rgba(0,0,0,.6));
+  position:relative;z-index:1;height:32px;width:auto;max-width:96px;object-fit:contain;
+  filter:drop-shadow(0 2px 5px rgba(0,0,0,.65));
+  transition:transform .14s ease,filter .14s ease;
+}
+#team-sheet .ov2-ref-tv-fallback{
+  position:relative;z-index:1;font-size:.82rem;font-weight:800;color:#f4f7fb;white-space:nowrap;
 }
 #team-sheet a.ov2-ref-tv-3d:hover{
-  border-color:rgba(196,255,42,.72);
-  transform:perspective(260px) translateY(-2px) rotateX(6deg);
+  border-color:rgba(196,255,42,.82);
+  transform:perspective(280px) translateY(-3px) rotateX(6deg);
   box-shadow:
-    inset 0 1.5px 0 rgba(255,255,255,.34),
-    inset 0 -2px 4px rgba(0,0,0,.55),
-    0 6px 0 #09101a,
-    0 11px 22px rgba(0,0,0,.6),
-    0 0 24px rgba(196,255,42,.34);
+    inset 0 2px 0 rgba(255,255,255,.4),
+    inset 0 -3px 5px rgba(0,0,0,.6),
+    0 7px 0 #070c14,
+    0 15px 28px rgba(0,0,0,.68),
+    0 0 28px rgba(196,255,42,.4);
 }
-#team-sheet a.ov2-ref-tv-3d:active{
-  transform:perspective(260px) translateY(3px) scale(.97);
+#team-sheet a.ov2-ref-tv-3d:active,
+#team-sheet a.ov2-ref-tv-3d.is-pressed{
+  border-color:#C4FF2A;
+  transform:perspective(280px) translateY(5px) scale(.93);
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.18),
-    inset 0 2px 5px rgba(0,0,0,.5),
-    0 1px 0 #09101a,
-    0 3px 8px rgba(0,0,0,.45),
-    0 0 12px rgba(196,255,42,.22);
+    inset 0 3px 9px rgba(0,0,0,.72),
+    inset 0 0 12px rgba(196,255,42,.24),
+    0 1px 0 #070c14,
+    0 2px 6px rgba(0,0,0,.5),
+    0 0 30px rgba(196,255,42,.62);
 }
-#team-sheet a.ov2-ref-tv-name{
-  font-size:.96rem;font-weight:800;color:#f4f7fb;white-space:nowrap;text-decoration:none;
+#team-sheet a.ov2-ref-tv-3d:active::after,
+#team-sheet a.ov2-ref-tv-3d.is-pressed::after{
+  opacity:1;transform:scale(1.18);
+}
+#team-sheet a.ov2-ref-tv-3d:active .ov2-ref-tv-logo,
+#team-sheet a.ov2-ref-tv-3d.is-pressed .ov2-ref-tv-logo{
+  transform:scale(.95);filter:drop-shadow(0 0 8px rgba(196,255,42,.5));
 }
 @media (prefers-reduced-motion:reduce){
-  #team-sheet a.ov2-ref-tv-3d,#team-sheet a.ov2-ref-tv-3d:hover,#team-sheet a.ov2-ref-tv-3d:active{
+  #team-sheet a.ov2-ref-tv-3d,#team-sheet a.ov2-ref-tv-3d:hover,#team-sheet a.ov2-ref-tv-3d:active,#team-sheet a.ov2-ref-tv-3d.is-pressed,
+  #team-sheet a.ov2-ref-tv-3d::after,#team-sheet a.ov2-ref-tv-3d .ov2-ref-tv-logo{
     transform:none;transition:none;
   }
 }

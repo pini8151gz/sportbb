@@ -8195,27 +8195,32 @@ function ov2RefTvHtml(g){
   const name=t.name||t.rawName||'';
   if(!src && !name) return '';
   const {primary, backup, fameId}=broadcastLinksOf(t);
+  const inner=src
+    ? '<img class="ov2-ref-tv-logo" src="'+src+'" alt="'+esc(name)+'" decoding="async" onerror="this.style.display=\'none\'">'
+    : '<span class="ov2-ref-tv-fallback">'+esc(name)+'</span>';
   if(!primary){
-    return '<div class="ov2-ref-tv">'+
-      (src?'<img class="ov2-ref-tv-logo" src="'+src+'" alt="'+esc(name)+'" decoding="async" onerror="this.style.display=\'none\'">':'')+
-      '<div class="ov2-ref-tv-txt"><span class="k">שידור</span>'+(name?'<b>'+esc(name)+'</b>':'')+'</div>'+
-    '</div>';
+    return '<div class="ov2-ref-tv" aria-label="שידור '+esc(name)+'">'+inner+'</div>';
   }
-  const logoTile=src
-    ? '<a class="ov2-ref-tv-3d" href="'+esc(primary)+'" target="_blank" rel="noopener noreferrer nofollow" aria-label="פתיחת שידור '+esc(name)+'">'+
-        '<img class="ov2-ref-tv-logo" src="'+src+'" alt="'+esc(name)+'" decoding="async" onerror="this.style.display=\'none\'">'+
-      '</a>'
-    : '';
-  const nameEl=name
-    ? '<a class="ov2-ref-tv-name" href="'+esc(primary)+'" target="_blank" rel="noopener noreferrer nofollow">'+esc(name)+'</a>'
-    : '';
   const fbAttrs=(fameId && backup)?(' data-fb-id="'+esc(fameId)+'" data-fb-backup="'+esc(backup)+'"'):'';
   return '<div class="ov2-ref-tv is-linked"'+fbAttrs+'>'+
-    logoTile+
-    '<div class="ov2-ref-tv-txt"><span class="k">שידור</span>'+nameEl+'</div>'+
+    '<a class="ov2-ref-tv-3d" href="'+esc(primary)+'" target="_blank" rel="noopener noreferrer nofollow" aria-label="פתיחת שידור '+esc(name)+'">'+
+      inner+
+    '</a>'+
   '</div>';
 }
+/* v174: ensure tactile press state fires reliably on iOS WebKit */
+(function(){
+  const down=e=>{ const a=e.target&&e.target.closest&&e.target.closest('a.ov2-ref-tv-3d'); if(a) a.classList.add('is-pressed'); };
+  const up=()=>{ document.querySelectorAll('a.ov2-ref-tv-3d.is-pressed').forEach(a=>a.classList.remove('is-pressed')); };
+  document.addEventListener('touchstart', down, {passive:true});
+  document.addEventListener('pointerdown', down, {passive:true});
+  document.addEventListener('touchend', up, {passive:true});
+  document.addEventListener('touchcancel', up, {passive:true});
+  document.addEventListener('pointerup', up, {passive:true});
+  document.addEventListener('pointercancel', up, {passive:true});
+})();
 function ov2RefPhotoFail(img){ const ph=img&&img.parentElement; if(!ph) return; ph.className='ov2-ref-ph ov2-ref-badge'; ph.setAttribute('aria-hidden','true'); ph.innerHTML=ov2RefBadge(); const card=ph.closest('.ov2-ref'); if(card) card.classList.remove('ov2-ref-hasphoto'); }
+window.ov2RefPhotoFail=ov2RefPhotoFail;
 function ov2RefShell(g, game){
   const off=game&&game.officials&&game.officials[0];
   if(!off||!off.name) return '';
@@ -9016,10 +9021,10 @@ async function ov2HydrateRoot(root){
           if(!rf.isConnected) return;
           if(a){
             if(a.gender===2){ const k=rf.querySelector('.ov2-ref-txt .k'); if(k) k.textContent='שופטת המשחק'; }
-            const stats=rf.querySelector('.ov2-ref-stats');
-            // v168: show the age only when 365 has a real one (missing birth dates come back as age 0 / 1876)
+            const txt=rf.querySelector('.ov2-ref-txt');
+            // v168/v174: show age only when verifiable, always beside referee details (under name)
             const refAge=Number(a.age)||0;
-            if(stats && refAge>=16 && refAge<=90 && !stats.querySelector('.ov2-ref-st')) stats.insertAdjacentHTML('beforeend','<div class="ov2-ref-st"><b>'+esc(String(refAge))+'</b><span>גיל</span></div>');
+            if(txt && refAge>=16 && refAge<=90 && !txt.querySelector('.ov2-ref-age')) txt.insertAdjacentHTML('beforeend','<div class="ov2-ref-age">גיל '+esc(String(refAge))+'</div>');
           }
         }).catch(()=>{});
         ov2ImgOk('https://imagescache.365scores.com/image/upload/f_png,w_150,h_150,c_limit/Athletes/'+off.athleteId).then(im=>{
