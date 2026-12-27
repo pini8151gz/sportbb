@@ -1837,12 +1837,13 @@ hlvRestore(el);
     el.innerHTML='<div class="ticket" style="min-width:260px;text-align:center;color:var(--text-dim);padding:22px 16px;cursor:default">'+(nm?'אין משחקים ב'+nm+' היום':'אין משחקים כרגע — מתעדכן לבד')+'</div>';
     return;
   }
-  const hlvG=hlvPickLive(lastTodayGames||[]);
-  if(hlvG && !homeFilter){ hlvRender(el, hlvG); return; }
   hlvRestore(el);
+  const hlvG=homeFilter ? null : hlvPickLive(lastTodayGames||[]);
+  if(hlvG) hlvRender(el, hlvG); else hlvClearSlot();
   if(homeFilter){ renderStrip(el,games); return; }
   /* v161 (בקשת פיני 20.12): אותם 3 משחקים ובאותו סדר כמו באתר החי v155 — pickHomeSpotlight, בלי הדירוג החכם של v160 ובלי "עוד משחקים שכדאי לראות" */
-  const picks=pickHomeSpotlight(games,3);
+  const listPool=hlvG?games.filter(x=>String(x.id)!==String(hlvG.id)):games;
+  const picks=pickHomeSpotlight(listPool,3);
   if(!picks.length){ renderStrip(el,[]); return; }
   el.innerHTML=picks.map(hxCardHtml).join('');
   pinStripStart(el);
@@ -9166,16 +9167,29 @@ async function ov2ExportOverview(gid, mode, btn){
 const HLV_PRIORITY='4739255';
 const hlvDetail=new Map(); /* gid -> {t, game, stats, busy} */
 let hlvShownId='';
+const HLV_IL_BIG=new Set(['566','567','562','559','565']);
 function hlvPickLive(games){
   if(homeFilter) return null;
-  const live=(games||[]).filter(g=>g&&g.isLive&&String(g.id).charAt(0)!=='d');
-  if(!live.length) return null;
-  const pr=live.find(g=>String(g.id)===HLV_PRIORITY);
-  if(pr) return pr;
-  const spot=pickHomeSpotlight(games,3)||[];
-  for(const s of spot){ const f=live.find(g=>String(g.id)===String(s.id)); if(f) return f; }
-  const il=live.find(g=>((LEAGUES[Number(g.competitionId)]||{}).group)==='il');
-  return il||null;
+  const active=(games||[]).filter(g=>g&&!g.isDone&&String(g.id).charAt(0)!=='d'&&!/\(דמו\)/.test(String(g.competition||'')));
+  if(!active.length) return null;
+  const isBigClash=g=>HLV_IL_BIG.has(String(g.home&&g.home.id||'')) && HLV_IL_BIG.has(String(g.away&&g.away.id||''));
+  const ilMain=active.filter(g=>{
+    const cid=Number(g.competitionId);
+    if(cid===42) return true;
+    if(cid===49 && isBigClash(g)) return true;
+    return false;
+  });
+  if(!ilMain.length) return null;
+  ilMain.sort((a,b)=>{
+    const ab=isBigClash(a)?1:0, bb=isBigClash(b)?1:0;
+    if(ab!==bb) return bb-ab;
+    const al=a.isLive?1:0, bl=b.isLive?1:0;
+    if(al!==bl) return bl-al;
+    const ap=gamePopularity(a), bp=gamePopularity(b);
+    if(ap!==bp) return bp-ap;
+    return new Date(a.startTime||0)-new Date(b.startTime||0);
+  });
+  return ilMain[0]||null;
 }
 function hlvLoad(gid){
   gid=String(gid);
@@ -9194,8 +9208,8 @@ function hlvLoad(gid){
     rec.t=Date.now();
   }).finally(()=>{
     rec.busy=false;
-    const el=document.getElementById('live-strip');
-    if(el && el.dataset.hlv===gid) hlvPaint(el, gamesById.get(gid)||null);
+    const slot=document.getElementById('hlv-slot');
+    if(slot && slot.dataset.hlv===gid) hlvPaint(slot, gamesById.get(gid)||null);
   });
 }
 function hlvMinute(g, game){
@@ -9321,17 +9335,22 @@ function hlvHtml(g){
     stHtml='<div class="hlv-sec hlv-stats loading"><div class="hlv-sec-title"><span>סטטיסטיקה בזמן אמת</span></div><div class="hlv-skel"></div><div class="hlv-skel"></div><div class="hlv-skel"></div></div>';
   }
   const d=(k,v)=>v?' data-'+k+'="'+esc(v)+'"':'';
-  return '<div class="hlv-card hx-card" data-gid="'+g.id+'"'+d('hid',g.home.id)+d('aid',g.away.id)+d('hc',g.home.color)+d('hc2',g.home.color2)+d('ac',g.away.color)+d('ac2',g.away.color2)+'>'+
+  const isPre=!g.started && !g.isLive;
+  const kick=kickoffOf(g)||'';
+  const preSub=untilKick(g)||'משחק מרכזי';
+  const centerHtml=isPre
+    ? '<div class="hlv-center"><div class="hlv-kick" dir="ltr">'+esc(kick||'VS')+'</div><div class="hlv-pre-pill">'+esc(preSub)+'</div></div>'
+    : '<div class="hlv-center"><div class="hlv-score" dir="ltr"><span>'+as+'</span><i>:</i><span>'+hs+'</span></div>'+
+      '<div class="hlv-clock hlv-livepill" dir="ltr"><i class="hlv-dot" aria-hidden="true"></i><span class="hlv-live-lbl">LIVE</span><span class="hlv-sep" aria-hidden="true">·</span><b class="hlv-min" data-live-clk="'+g.id+'">'+esc(hlvPillTime(g,game))+'</b></div></div>';
+  const topLead=isPre ? '<span class="hlv-main-tag">משחק מרכזי</span>' : '<span class="hlv-top-spacer" aria-hidden="true"></span>';
+  return '<div class="hlv-card hx-card'+(isPre?' is-pre':'')+'" data-gid="'+g.id+'"'+d('hid',g.home.id)+d('aid',g.away.id)+d('hc',g.home.color)+d('hc2',g.home.color2)+d('ac',g.away.color)+d('ac2',g.away.color2)+'>'+
     '<div class="hlv-top">'+
-      '<span class="hlv-top-spacer" aria-hidden="true"></span>'+
-      '<div class="hlv-league">'+hxLeagueMark(g)+'<span>'+esc(g.competition||'')+(g.roundName?' · '+esc(g.roundName):'')+'</span></div>'+
+      topLead+
+      '<div class="hlv-league">'+hxLeagueMark(g)+'<span>'+esc(g.competition||'')+(g.roundName&&!/^מחזור\s*$/.test(String(g.roundName).trim())?' · '+esc(g.roundName):'')+'</span></div>'+
       tv+
     '</div>'+
-    '<div class="hlv-board">'+team(g.home,'home')+
-      '<div class="hlv-center"><div class="hlv-score" dir="ltr"><span>'+as+'</span><i>:</i><span>'+hs+'</span></div>'+
-      '<div class="hlv-clock hlv-livepill" dir="ltr"><i class="hlv-dot" aria-hidden="true"></i><span class="hlv-live-lbl">LIVE</span><span class="hlv-sep" aria-hidden="true">·</span><b class="hlv-min" data-live-clk="'+g.id+'">'+esc(hlvPillTime(g,game))+'</b></div></div>'+
-      team(g.away,'away')+'</div>'+
-    evHtml+stHtml+
+    '<div class="hlv-board">'+team(g.home,'home')+centerHtml+team(g.away,'away')+'</div>'+
+    (isPre ? '' : evHtml+stHtml)+
     '<button type="button" class="hlv-more match-open" data-gid="'+g.id+'">לסקירה המלאה והרכבים <span>‹</span></button>'+
   '</div>';
 }
@@ -9342,23 +9361,38 @@ function hlvPaint(el, g){
   try{ hxPaintColors(el); }catch(e){}
   if(Math.abs(window.scrollY-y)>1) window.scrollTo(0,y);
 }
+function hlvEnsureSlot(el){
+  let slot=document.getElementById('hlv-slot');
+  if(!slot){
+    slot=document.createElement('div');
+    slot.id='hlv-slot';
+    const title=document.getElementById('today-title');
+    const anchor=(title&&title.parentNode)?title:el;
+    if(anchor&&anchor.parentNode) anchor.parentNode.insertBefore(slot, anchor);
+  }
+  return slot;
+}
+function hlvClearSlot(){
+  const slot=document.getElementById('hlv-slot');
+  if(slot){ slot.innerHTML=''; delete slot.dataset.hlv; slot.hidden=true; }
+  hlvShownId='';
+}
 function hlvRender(el, g){
-  const title=document.getElementById('today-title');
-  el.dataset.hlv=String(g.id);
-  el.classList.add('hlv-on');
-  if(title) title.classList.add('hlv-hidden');
+  const slot=hlvEnsureSlot(el);
+  slot.hidden=false;
+  slot.dataset.hlv=String(g.id);
   if(!tvsOf(g).length){ try{ hxHydrateHeroes([g]); }catch(e){} }
-  hlvPaint(el, g);
+  hlvPaint(slot, g);
   hlvShownId=String(g.id);
-  hlvLoad(g.id);
+  if(g.isLive) hlvLoad(g.id);
 }
 function hlvRestore(el){
-  if(!el.dataset.hlv) return;
-  delete el.dataset.hlv;
-  el.classList.remove('hlv-on');
+  if(el && el.dataset.hlv){
+    delete el.dataset.hlv;
+    el.classList.remove('hlv-on');
+  }
   const title=document.getElementById('today-title');
   if(title) title.classList.remove('hlv-hidden');
-  hlvShownId='';
 }
 
 })();

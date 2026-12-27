@@ -2160,3 +2160,17 @@ i.hlv-card.r{background:#ff3b4e}
   display:block;text-align:end;padding:6px 14px 2px;
   font:700 .7rem Heebo,sans-serif;color:#C4FF2A;opacity:.88;
 }
+/* Featured main Israeli match slot above homepage spotlight list */
+#hlv-slot{margin:0 0 16px}
+#hlv-slot[hidden]{display:none}
+.hlv-main-tag{
+  justify-self:start;display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;
+  background:rgba(196,255,42,.15);border:1px solid rgba(196,255,42,.36);color:#C4FF2A;
+  font:800 .7rem Heebo,sans-serif;white-space:nowrap;
+}
+.hlv-kick{font:800 2.15rem Heebo,sans-serif;line-height:1;color:#F3F6FA;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.hlv-pre-pill{
+  font:700 .74rem Heebo,sans-serif;color:#0b1018;background:#D6FF6A;
+  border-radius:999px;padding:3px 11px;white-space:nowrap;
+}
+.hlv-card.is-pre .hlv-board{margin:12px 0 14px}
