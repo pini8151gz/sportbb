@@ -23,7 +23,7 @@ export const Route = createFileRoute("/api/scores")({
           status: res.status,
           headers: {
             "content-type": res.headers.get("content-type") || "application/json",
-            "cache-control": "public, max-age=20",
+            "cache-control": "public, max-age=15, s-maxage=20, stale-while-revalidate=60",
           },
         });
       },

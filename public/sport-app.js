@@ -785,13 +785,17 @@ async function fetchGamesRange(fromOff,toOff,ttlMs,mode){
     ttlMs
   );
   const pullChunks=async ids=>{
-    const chunks=chunkIds(ids.filter(id=>ALLOW.has(Number(id))),6);
-    for(let i=0;i<chunks.length;i+=3){
-      (await Promise.all(chunks.slice(i,i+3).map(c=>pull(c)))).forEach(ingest);
+    const chunks=chunkIds(ids.filter(id=>ALLOW.has(Number(id))),16);
+    for(let i=0;i<chunks.length;i+=4){
+      (await Promise.all(chunks.slice(i,i+4).map(c=>pull(c)))).forEach(ingest);
     }
   };
   if(fromOff===toOff && mode==='fast'){
     await pullChunks([...new Set(FAST_IDS.filter(id=>ALLOW.has(id)))]);
+  } else if(fromOff===toOff && mode==='rest'){
+    const fastSet=new Set(FAST_IDS);
+    const rest=[...ALLOW].filter(id=>!fastSet.has(id));
+    if(rest.length) await pullChunks(rest);
   } else if(fromOff===toOff){
     await pullChunks([...new Set([...FAST_IDS, ...ALLOW])]);
   } else {
@@ -1093,7 +1097,7 @@ async function fetchTodayGames(ttlMs){
     if(games.length){
       try{localStorage.setItem(CACHE_KEY,JSON.stringify(payload))}catch{}
     }
-    fetchGamesRange(0,0,45000,'full').then(full=>{
+    fetchGamesRange(0,0,45000,'rest').then(full=>{
       if(!full||!full.length) return;
       const byId=new Map((lastTodayGames||[]).map(g=>[String(g.id),g]));
       full.forEach(g=>byId.set(String(g.id),g));
@@ -1847,6 +1851,12 @@ document.addEventListener('click',e=>{
   s.textContent=isFav(s.dataset.favId)?'★':'☆';
 });
 let homeFilter=0, lastTodayGames=[], calGames=null, calDay=0;
+const HLV_PRIORITY='4739255';
+const hlvDetail=new Map(); /* gid -> {t, game, stats, busy} */
+let hlvShownId='';
+const HLV_IL_BIG=new Set(['566','567','562','559','565']);
+const fetchedDays=new Set();
+const dayFetchedAt=new Map();
 function leagueList(){
   return Object.entries(LEAGUES).filter(([id])=>{
     const n=Number(id);
@@ -4336,10 +4346,7 @@ renderFavBar();
   }catch{}
 })();
 tick();
-const fetchedDays=new Set();
-const dayFetchedAt=new Map();
 bootFromHash();
-setTimeout(loadXFeed, 500);
 (function liveLoop(){
   const delay=(lastTodayGames||[]).some(g=>g.isLive)?8000:22000;
   setTimeout(async()=>{
@@ -4359,7 +4366,7 @@ function refreshVisit(){
   loadHeadlines();
 }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) refreshVisit(); });
-window.addEventListener('pageshow', refreshVisit);
+window.addEventListener('pageshow', e=>{ if(e && e.persisted) refreshVisit(); });
 window.addEventListener('focus',()=>{ if(!document.hidden) refreshVisit(); });
 
 /* ===================================================
@@ -7523,6 +7530,7 @@ async function scoresNews(){
     }).filter(x=>x.title);
   }catch(e){ return []; }
 }
+const HEADLINES_CACHE_KEY='sportbb_headlines_cache';
 async function loadHeadlines(){
   const box=document.getElementById('headlines');
   if(!box) return;
@@ -7564,11 +7572,34 @@ async function loadHeadlines(){
     });
     return true;
   };
-  const [official, from365]=await Promise.all([ipflPosts(), scoresNews()]);
-  const quick=[...official, ...from365];
-  paint(quick);
+  if(!box.querySelector('.headline-card')){
+    try{
+      const c=JSON.parse(localStorage.getItem(HEADLINES_CACHE_KEY)||'null');
+      if(c&&Array.isArray(c.items)&&c.items.length&&(Date.now()-(c.savedAt||0)<6*3600*1000)){
+        paint(c.items.map(it=>({...it,date:it.date?new Date(it.date):null})));
+      }
+    }catch{}
+  }
+  const from365=await scoresNews();
+  if(paint(from365)){
+    try{
+      localStorage.setItem(HEADLINES_CACHE_KEY,JSON.stringify({
+        savedAt:Date.now(),
+        items:from365.slice(0,20).map(it=>({...it,date:it.date?it.date.toISOString():null}))
+      }));
+    }catch{}
+    return;
+  }
   const batches=await Promise.all(NEWS_FEEDS.map(rssItems));
-  if(!paint([...quick, ...batches.flat()]) && !box.querySelector('.headline-card')){
+  const fallback=batches.flat();
+  if(paint(fallback)){
+    try{
+      localStorage.setItem(HEADLINES_CACHE_KEY,JSON.stringify({
+        savedAt:Date.now(),
+        items:fallback.slice(0,20).map(it=>({...it,date:it.date?it.date.toISOString():null}))
+      }));
+    }catch{}
+  } else if(!box.querySelector('.headline-card')){
     box.innerHTML='<div class="glass state-msg">אין כותרות כרגע</div>';
   }
 }
@@ -7612,6 +7643,23 @@ function clubLeagueId(c){
   }
   return (c&&c.mainCompetitionId)||null;
 }
+const ABROAD_CACHE_KEY='sportbb_abroad_cache';
+(function paintAbroadCache(){
+  try{
+    const c=JSON.parse(localStorage.getItem(ABROAD_CACHE_KEY)||'null');
+    if(c&&Array.isArray(c.matches)&&c.matches.length&&(Date.now()-(c.savedAt||0)<24*3600*1000)){
+      lastAbroadMatches=c.matches;
+      if(Array.isArray(c.roster)&&c.roster.length) abroadRoster=c.roster;
+      lastAbroadMatches.forEach(rec=>{
+        if(rec&&rec.g&&rec.g.id){
+          gamesById.set(String(rec.g.id), rec.g);
+          if(rec.g.isLive) armClock(rec.g);
+        }
+      });
+      paintAbroadHome();
+    }
+  }catch{}
+})();
 async function loadIsraelisAbroad(){
   const box=document.getElementById('abroad-box');
   if(!box)return;
@@ -7634,7 +7682,14 @@ async function loadIsraelisAbroad(){
     ABROAD_SEED.forEach(p=>{ if(p&&p.id&&!have.has(p.id)){ athletes.push(p); have.add(p.id); } });
     ABROAD_EXTRA.forEach(p=>{ if(p&&p.id&&!have.has(p.id)) athletes.push(p); });
     const clubIds=[...new Set(athletes.map(a=>a.clubId).filter(id=>id&&id>0&&id!==IL_NT))];
-    const cdata=await fetchJson(API_BASE+'/competitors/?'+COMMON+'&competitors='+clubIds.join(','), 30*60*1000);
+    const clubChunks=chunkIds(clubIds,20);
+    const [cdata, ...clubGameBatches]=await Promise.all([
+      fetchJson(API_BASE+'/competitors/?'+COMMON+'&competitors='+clubIds.join(','), 30*60*1000),
+      ...clubChunks.map(ch=>fetchJson(API_BASE+'/games/?'+COMMON+'&competitors='+ch.join(',')+'&startDate='+dateStr(-1)+'&endDate='+dateStr(21), 8*60*1000).catch(()=>null))
+    ]);
+    clubGameBatches.forEach(data=>{
+      (data&&data.games||[]).forEach(g=>{ if(g&&g.competitionId) mapGame(g); });
+    });
     const clubs=new Map(((cdata&&cdata.competitors)||[]).map(c=>[c.id,c]));
     const players=athletes.map(a=>{
       if(!a.clubId || a.clubId<=0 || a.clubId===IL_NT) return null;
@@ -7643,10 +7698,6 @@ async function loadIsraelisAbroad(){
       if(SKIP_ABROAD_COMP.has(Number(club.mainCompetitionId))) return null;
       return {id:a.id,name:a.name,short:a.shortName||a.name,pos:(a.position&&a.position.name)||'',club,clubId:a.clubId};
     }).filter(Boolean);
-    const extra=[...new Set(players.map(p=>clubLeagueId(p.club)||p.club.mainCompetitionId).filter(id=>id&&Number(id)>0&&!ALLOW.has(Number(id))&&!SKIP_ABROAD_COMP.has(Number(id))))];
-    await Promise.all(extra.map(cid=>fetchJson(API_BASE+'/games/?'+COMMON+'&sports=1&competitions='+cid+'&startDate='+dateStr(-1)+'&endDate='+dateStr(21), 8*60*1000).then(data=>{
-      (data&&data.games||[]).forEach(g=>{ if(g&&g.competitionId) mapGame(g); });
-    }).catch(()=>{})));
     function rebuildGames(){
       const games=[...gamesById.values()].concat(lastTodayGames||[]).concat(calGames||[]);
       const byClub=new Map();
@@ -7663,9 +7714,9 @@ async function loadIsraelisAbroad(){
     let byClub=rebuildGames();
     const missingComps=[...new Set(players.filter(p=>!(byClub.get(String(p.clubId))||[]).length).map(p=>(clubLeagueId(p.club)||(p.club&&p.club.mainCompetitionId))).filter(id=>id&&Number(id)>0))];
     if(missingComps.length){
-      await Promise.all(missingComps.slice(0,14).map(cid=>fetchJson(API_BASE+'/games/?'+COMMON+'&sports=1&competitions='+cid+'&startDate='+dateStr(-1)+'&endDate='+dateStr(21), 8*60*1000).then(data=>{
+      await fetchJson(API_BASE+'/games/?'+COMMON+'&competitions='+missingComps.slice(0,14).join(',')+'&startDate='+dateStr(-1)+'&endDate='+dateStr(21), 8*60*1000).then(data=>{
         (data&&data.games||[]).forEach(g=>{ if(g) mapGame(g); });
-      }).catch(()=>{})));
+      }).catch(()=>{});
       byClub=rebuildGames();
     }
     function pickGame(clubId){
@@ -7698,6 +7749,16 @@ async function loadIsraelisAbroad(){
       matchMap.set(String(g.id), rec);
     });
     lastAbroadMatches=[...matchMap.values()].sort((a,b)=>gameSortT(a.g)-gameSortT(b.g));
+    try{
+      localStorage.setItem(ABROAD_CACHE_KEY,JSON.stringify({
+        savedAt:Date.now(),
+        roster:abroadRoster,
+        matches:lastAbroadMatches.slice(0,16).map(rec=>({
+          g:rec.g,
+          players:(rec.players||[]).map(p=>({id:p.id,name:p.name,short:p.short,clubId:p.clubId}))
+        }))
+      }));
+    }catch{}
     paintAbroadHome();
     abroadLoadedAt=Date.now();
     if(document.getElementById('page-abroad')&&document.getElementById('page-abroad').classList.contains('visible')) renderAbroadPage();
@@ -9509,10 +9570,7 @@ async function ov2ExportOverview(gid, mode, btn){
 }
 
 /* ---- Feature 2: homepage LIVE dashboard ---- */
-const HLV_PRIORITY='4739255';
-const hlvDetail=new Map(); /* gid -> {t, game, stats, busy} */
-let hlvShownId='';
-const HLV_IL_BIG=new Set(['566','567','562','559','565']);
+/* (HLV_PRIORITY, hlvDetail, hlvShownId, HLV_IL_BIG hoisted above paintCache) */
 function hlvPickLive(games){
   if(homeFilter) return null;
   const active=(games||[]).filter(g=>g&&!g.isDone&&String(g.id).charAt(0)!=='d'&&!/\(דמו\)/.test(String(g.competition||'')));
