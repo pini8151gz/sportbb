@@ -1371,8 +1371,8 @@ body.sheet-open .bottom-nav{visibility:hidden;pointer-events:none}
   isolation:auto;
   box-shadow:none;
   border-radius:999px;
-  padding:10px 14px;
-  min-height:40px;
+  padding:7px 14px !important;
+  min-height:34px !important; /* v168: ~15% shorter tabs (important: the inline <style> copy of sport.css in index.html and /assets css load after sport.css and still say 10px/40px) */
   background:#1A222C;
   color:var(--text);
 }
@@ -1566,7 +1566,9 @@ body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 .ov2-sheet .ov2-hero,.ov2,.ov2-actions,.ov2-foot{direction:rtl}
 .ov2-hero{position:relative;margin:0 0 12px!important;padding:max(14px,env(safe-area-inset-top)) 18px 18px!important;max-width:100%!important;border-radius:0 0 26px 26px;overflow:hidden;background:#070b12!important;border:0!important;box-shadow:none!important;text-align:center;isolation:isolate}
 .ov2-hero::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--ov2-bg) center 40%/cover no-repeat;filter:saturate(.9) brightness(.8)}
-.ov2-hero::after{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(120% 70% at 50% 0%,rgba(7,11,18,.35),rgba(7,11,18,.78) 60%,#070b12 100%),linear-gradient(180deg,rgba(7,11,18,.55),rgba(7,11,18,.25) 35%,rgba(7,11,18,.92) 100%)}
+/* v168: hero background ~30% more visible (overlay alphas x0.7; bottom fade kept for the edge) */
+.ov2-hero::after{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(120% 70% at 50% 0%,rgba(7,11,18,.25),rgba(7,11,18,.55) 60%,rgba(7,11,18,.92) 100%),linear-gradient(180deg,rgba(7,11,18,.38),rgba(7,11,18,.18) 35%,rgba(7,11,18,.8) 100%)}
+.ov2-hero::before{filter:saturate(.95) brightness(.9)}
 .ov2-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;min-height:54px}
 .ov2-brand{grid-column:1;justify-self:start;height:52px;width:auto;object-fit:contain;filter:drop-shadow(0 4px 10px rgba(0,0,0,.55))}
 .ov2-comp{grid-column:2;display:flex;align-items:center;justify-content:center;gap:9px;font-size:1.02rem;font-weight:800;color:#f2f5f8;white-space:nowrap;text-shadow:0 2px 8px rgba(0,0,0,.6)}
@@ -1834,37 +1836,17 @@ i.hlv-card.r{background:#ff3b4e}
 .hlv-more span{font-size:1.1rem;line-height:1}
 
 /* ===================== v163: overview share export (offscreen clone) ===================== */
-.ov2-shot .ov2-hero{padding-top:16px!important}
+.ov2-shot .ov2-hero{padding-top:14px!important}
 .ov2-shot .ov2{padding-bottom:4px}
-.ov2-shot.fit1 .ov2{gap:9px}
-.ov2-shot.fit1 .ov2-hero{padding-bottom:12px!important}
-.ov2-shot.fit2 .ov2{gap:7px}
-.ov2-shot.fit2 .ov2-hero{padding-bottom:10px!important}
-.ov2-shot.fit3 .ov2{gap:5px}
-.ov2-shot.fit3 .ov2-hero{padding-bottom:8px!important}
 .ov2-act.busy{opacity:.6}
 .ov2-shot-note{padding:6px 12px 2px;text-align:center;color:#c9d2df;font:500 .82rem Rubik,Heebo,sans-serif}
 
 /* export: stadium backdrop as a real element (pseudo-element backgrounds are unreliable in canvas capture) */
 .ov2-shot .ov2-hero::before,.ov2-shot .ov2-hero::after{display:none!important}
-.ov2-shot-bg{position:absolute;inset:0;z-index:-2;background:var(--ov2-bg) center 40%/cover no-repeat;filter:saturate(.9) brightness(.8)}
-/* export: wider layout keeps every card's own design; short cards pair up side by side */
-.ov2-shot.wide .ov2{display:grid;grid-template-columns:1fr 1fr;align-items:stretch;gap:10px}
-.ov2-shot.wide .ov2 > *{grid-column:1 / -1;min-width:0}
-.ov2-shot.wide .ov2 > .ov2-wx,.ov2-shot.wide .ov2 > .ov2-ref{grid-column:auto}
-.ov2-shot.wide .ov2 > .ov2-wx:only-of-type{grid-column:auto}
-.ov2-shot.wide .ov2-wx{height:100%}
-.ov2-shot.wide .ov2-ref{height:100%}
-.ov2-shot.wide.fit1 .ov2,.ov2-shot.wide.fit2 .ov2{gap:8px}
-.ov2-shot.wide.fit3 .ov2{gap:7px}
-.ov2-shot.wide .ov2-kp-ph{height:118px}
-.ov2-shot.wide.fit2 .ov2-kp-ph,.ov2-shot.wide.fit3 .ov2-kp-ph{height:104px}
-.ov2-shot.wide.fit3 .ov2-card{padding:10px 12px}
-.ov2-shot.wide.fit3 .ov2-hd{margin-bottom:8px}
-.ov2-shot.wide .ov2-foot{padding-bottom:10px}
+.ov2-shot-bg{position:absolute;inset:0;z-index:-2;background:var(--ov2-bg) center 40%/cover no-repeat;filter:saturate(.95) brightness(.9)}
 .ov2-shot .ov2-shot-bg{z-index:0!important}
 .ov2-shot .ov2-hero > :not(.ov2-shot-bg):not(.ov2-shot-ov){position:relative;z-index:1}
-.ov2-shot-ov{position:absolute;inset:0;z-index:0!important;background:radial-gradient(120% 70% at 50% 0%,rgba(7,11,18,.35),rgba(7,11,18,.78) 60%,#070b12 100%),linear-gradient(180deg,rgba(7,11,18,.55),rgba(7,11,18,.25) 35%,rgba(7,11,18,.92) 100%)}
+.ov2-shot-ov{position:absolute;inset:0;z-index:0!important;background:radial-gradient(120% 70% at 50% 0%,rgba(7,11,18,.25),rgba(7,11,18,.55) 60%,rgba(7,11,18,.92) 100%),linear-gradient(180deg,rgba(7,11,18,.38),rgba(7,11,18,.18) 35%,rgba(7,11,18,.8) 100%)}
 /* export: keep player cutouts at their natural aspect (canvas capture ignores object-fit) */
 .ov2-shot .ov2-kp-ph{width:auto!important;max-width:100%;margin-left:auto;margin-right:auto}
 .ov2-shot .ov2-kp-ph.boxed{width:96px!important}
@@ -1896,3 +1878,35 @@ i.hlv-card.r{background:#ff3b4e}
 .hlv-ev-name em.hlv-dis-lbl{display:inline-block;margin-inline-start:3px;padding:1px 6px;border-radius:999px;font-size:.66rem;font-weight:700;color:#ff8a96;background:rgba(255,59,78,.14);border:1px solid rgba(255,59,78,.38);white-space:nowrap}
 .hlv-ev-name.hlv-dis{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;white-space:normal;overflow:visible;line-height:1.15}
 .hlv-ev-name.hlv-dis em.hlv-dis-lbl{margin-inline-start:0}
+
+/* v168b: minimal referee icon (no 365 photo) */
+.ov2-ref-ph.ov2-ref-badge{background:#111925;border-color:transparent}
+.ov2-ref-ph .ov2-ref-badge-svg{width:100%;height:100%;display:block}
+/* v168b: broadcast block on the left side of the referee card */
+.ov2-ref-tv{display:flex;align-items:center;gap:10px;padding:0 4px 0 2px}
+.ov2-ref-tv-logo{height:30px;width:auto;max-width:84px;object-fit:contain;display:block}
+.ov2-ref-tv-txt{display:flex;flex-direction:column;align-items:flex-start;gap:1px;line-height:1.15}
+.ov2-ref-tv-txt .k{font-size:.74rem;color:#93a1b3;font-weight:600}
+.ov2-ref-tv-txt b{font-size:.98rem;font-weight:800;color:#f4f7fb;white-space:nowrap}
+.ov2-ref-stats:has(.ov2-ref-tv){gap:6px;justify-content:flex-end}
+.ov2-ref-stats .ov2-ref-tv + .ov2-ref-st{padding:0 12px}
+.ov2-keys-slot[hidden]{display:none}
+/* v168b: tab row inside the share image, same look as on screen */
+.ov2-shot .ov2-shot-tabs{position:static!important;top:auto!important}
+
+/* v166: overview Story share preview — the real 9:16 Story fully visible above סגור | שמור | שתף */
+.share-preview-card.ov2-story-preview{align-items:center;overflow:hidden;max-height:calc(100dvh - 24px - env(safe-area-inset-bottom))}
+.share-preview-card.ov2-story-preview img{width:auto;max-width:100%;height:auto;max-height:calc(100dvh - 110px - env(safe-area-inset-bottom));object-fit:contain}
+.share-preview-card.ov2-story-preview .share-preview-actions{width:100%}
+.ov2-story-loading{position:fixed;inset:0;z-index:410;display:flex;align-items:center;justify-content:center;background:rgba(5,7,10,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.ov2-story-loading-card{display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:18px;background:#111925;color:#f4f7fb;font:800 1rem Heebo,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.5);direction:rtl}
+.ov2-story-loading-card i{width:22px;height:22px;border-radius:50%;border:3px solid rgba(201,251,87,.25);border-top-color:#c9fb57;animation:ov2StorySpin .8s linear infinite}
+@keyframes ov2StorySpin{to{transform:rotate(360deg)}}
+
+/* v168c: referee photo bleeding from the card's right edge (גל לוי) */
+.ov2-ref.ov2-ref-hasphoto{padding:0 0 0 14px;overflow:hidden;min-height:92px;align-items:stretch}
+.ov2-ref.ov2-ref-hasphoto .ov2-ref-who{gap:10px;align-items:stretch}
+.ov2-ref.ov2-ref-hasphoto .ov2-ref-ph.ov2-ref-portrait{width:104px;height:auto;min-height:92px;align-self:stretch;border-radius:0;border:0;background:transparent;overflow:hidden;position:relative}
+.ov2-ref.ov2-ref-hasphoto .ov2-ref-portrait img{width:100%;height:100%;object-fit:cover;object-position:50% 18%;display:block;-webkit-mask-image:linear-gradient(to left,#000 72%,rgba(0,0,0,0) 100%);mask-image:linear-gradient(to left,#000 72%,rgba(0,0,0,0) 100%)}
+.ov2-ref.ov2-ref-hasphoto .ov2-ref-txt{align-self:center;padding:10px 0}
+.ov2-ref.ov2-ref-hasphoto .ov2-ref-stats{align-self:center;padding:10px 0}
