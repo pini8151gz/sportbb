@@ -17,12 +17,12 @@ export const Route = createRootRoute({
       { name: "description", content: "תוצאות כדורגל בזמן אמת — ליגת העל וכל הליגות הבכירות" },
     ],
     links: [
-      { rel: "icon", type: "image/png", href: "/favicon-32.png?v=14" },
-      { rel: "apple-touch-icon", href: "/apple-touch.png?v=14" },
+      { rel: "icon", type: "image/png", href: "/favicon-32.png?v=15" },
+      { rel: "apple-touch-icon", href: "/apple-touch.png?v=15" },
       { rel: "preconnect", href: "https://webws.365scores.com" },
       { rel: "preconnect", href: "https://imagescache.365scores.com" },
-      { rel: "preload", href: "/sport-app.js?v=174", as: "script" },
-      { rel: "stylesheet", href: "/sport.css?v=124" },
+      { rel: "preload", href: "/sport-app.js?v=175", as: "script" },
+      { rel: "stylesheet", href: "/sport.css?v=125" },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
@@ -31,7 +31,7 @@ export const Route = createRootRoute({
         href: "https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;800&family=Rubik+Mono+One&display=swap",
       },
     ],
-    scripts: [{ src: "/sport-app.js?v=174", defer: true }],
+    scripts: [{ src: "/sport-app.js?v=175", defer: true }],
   }),
   component: () => (
     <html lang="he" dir="rtl" suppressHydrationWarning>
