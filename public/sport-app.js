@@ -290,23 +290,37 @@ function fmtOdds(o){
 function tvNames(list){
   return tvList(list).map(t=>t.name).join(' · ');
 }
-const TV_FAM={sport1:4,sport2:1,sport3:5273,sport4:5272,sport5:3,one:63,one2:5550};
-const TV_HE={sport1:'ספורט 1',sport2:'ספורט 2',sport3:'ספורט 3',sport4:'ספורט 4',sport5:'ספורט 5',one:'ערוץ ONE',one2:'ONE 2'};
+const TV_FAM={sport1:4,sport2:1,sport3:5273,sport4:5272,sport5:3,sport5plus:5,sport5live:2,sport5stars:5549,sport5gold:8867,one:63,one2:5550};
+const TV_HE={
+  sport1:'ספורט 1',sport2:'ספורט 2',sport3:'ספורט 3',sport4:'ספורט 4',
+  sport5:'ספורט 5',sport5plus:'ספורט 5+',sport5live:'ספורט 5 לייב',sport5stars:'ספורט 5 Stars',
+  sport5gold:'ספורט 5 Gold',sport5max:'ספורט 5 MAX',sport54k:'ספורט 5 4K',
+  one:'ערוץ ONE',one2:'ONE 2',onedoco:'ONE DOCO',edge:'EDGE',ch16:'ערוץ 16'
+};
 const TV_LOCAL={
   sport1:'/tv/bb1.png?v=165', /* v165: bb1.png תוקן — הכיל לוגו ספורט 4 */
   sport2:'/tv/bb2.png?v=165', /* v165: bb2.png תוקן — הכיל לוגו ספורט 3 */
   sport3:'/tv/bb3.png?v=165', /* v165: bb3.png תוקן — הכיל לוגו ספורט 2 */
   sport4:'/tv/bb4.png?v=25',
-  sport5:'/tv/sport5.png?v=15',
-  one:'/tv/one.png?v=4',
-  one2:'/tv/one2.png?v=4'
+  sport5:'/tv/sport5.png?v=176',
+  sport5plus:'/tv/sport5plus.png?v=176',
+  sport5live:'/tv/sport5live.png?v=176',
+  sport5stars:'/tv/sport5stars.png?v=176',
+  sport5gold:'/tv/sport5gold.png?v=176',
+  sport5max:'/tv/sport5max.png?v=176',
+  sport54k:'/tv/sport54k.png?v=176',
+  one:'/tv/one.png?v=176',
+  one2:'/tv/one2.png?v=176',
+  onedoco:'/tv/onedoco.png?v=176',
+  edge:'/tv/edge.png?v=176',
+  ch16:'/tv/ch16.png?v=176'
 };
 const TV_BY_ID={
   4:'sport1',
   1:'sport2',
   5273:'sport3',
   5272:'sport4',
-  2:'sport5', 3:'sport5', 5:'sport5', 5549:'sport5', 8867:'sport5',
+  3:'sport5', 5:'sport5plus', 2:'sport5live', 5549:'sport5stars', 8867:'sport5gold',
   63:'one', 5550:'one2'
 };
 function normTvName(name){
@@ -319,11 +333,20 @@ function normTvName(name){
 function tvKeyFromName(name){
   const n=normTvName(name);
   if(!n) return null;
+  if(/(?:one|וואן)\s*(?:doco|דוקו)/.test(n)) return 'onedoco';
   if(/(?:^|\s)(?:one|וואן)\s*2(?:\s|$)/.test(n)) return 'one2';
   if(/(?:^|\s)(?:ערוץ\s*)?(?:one|וואן)(?!\s*2)(?:\s|$)/.test(n)) return 'one';
+  if(/(?:^|\s)edge(?:\s|$)|אדג/.test(n)) return 'edge';
+  if(/(?:ערוץ|channel|ch)\s*16(?:\s|$)/.test(n)) return 'ch16';
+  if(/5\s*sport\s*4k|(?:ספורט|sport)?\s*5\s*4k|4k\s*(?:ספורט|sport)?\s*5/.test(n)) return 'sport54k';
+  if(/(?:ספורט|sport)?\s*5\s*(?:plus|פלוס|\+)/.test(n)) return 'sport5plus';
+  if(/(?:ספורט|sport)?\s*5\s*(?:live|לייב)/.test(n)) return 'sport5live';
+  if(/(?:ספורט|sport)?\s*5\s*(?:stars|סטארס)/.test(n)) return 'sport5stars';
+  if(/(?:ספורט|sport)?\s*5\s*(?:gold|גולד)/.test(n)) return 'sport5gold';
+  if(/(?:ספורט|sport)?\s*5\s*(?:max|מקס)/.test(n)) return 'sport5max';
   const num=n.match(/(?:ספורט|sport)\s*([1-5])(?!\d)/);
   if(num) return 'sport'+num[1];
-  if(/ערוץ\s*הספורט|5\s*(max|gold|plus|live|stars|לייב)|sport5|ספורט5/.test(n)) return 'sport5';
+  if(/ערוץ\s*הספורט|sport5|ספורט5/.test(n)) return 'sport5';
   return null;
 }
 function tvKeyFromId(id){
@@ -8082,20 +8105,23 @@ const TV_LINK_BY_ID={
   1:'sport2',
   5273:'sport3',
   5272:'sport4',
-  2:'sport5',
+  2:'sport5live',
   3:'sport5',
-  5:'sport5',
-  5549:'sport5',
-  8867:'sport5',
+  5:'sport5plus',
+  5549:'sport5stars',
+  8867:'sport5gold',
   63:'one',
   5550:'one2'
 };
 function tvLinkKeyOf(t){
   if(!t) return '';
+  if(t.key==='onedoco' || t.key==='edge' || t.key==='ch16') return '';
   const raw=normTvName((t.rawName||'')+' '+(t.name||''));
+  if(/(?:one|וואן)\s*(?:doco|דוקו)/.test(raw)) return '';
   const rid=Number(t.rawId!=null?t.rawId:t.id)||0;
   if(/(?:^|\s)(?:one|וואן)\s*2(?:\s|$)/.test(raw) || t.key==='one2' || rid===5550) return 'one2';
   if(/(?:^|\s)(?:ערוץ\s*)?(?:one|וואן)(?!\s*2)(?:\s|$)/.test(raw) || t.key==='one' || rid===63) return 'one';
+  if(t.key==='sport5plus'||t.key==='sport5live'||t.key==='sport5stars'||t.key==='sport5gold'||t.key==='sport5max'||t.key==='sport54k') return t.key;
   if(/כאן\s*11|kan\s*11/.test(raw)) return 'kan11';
   if(/קשת\s*12|keshet\s*12|ערוץ\s*12/.test(raw)) return 'keshet12';
   if(/רשת\s*13|ערוץ\s*13|reshet\s*13|channel\s*13/.test(raw)) return 'channel13';
@@ -8862,8 +8888,28 @@ function ov2FootHtml(){
 }
 
 /* ---------- Async hydration ---------- */
+function ov2CountryFlag(c){
+  if(!c) return '';
+  const slug=String(c.slug||'').toLowerCase();
+  const id=Number(c.id)||0;
+  if(slug==='england' || id===1) return '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
+  if(slug==='scotland' || id===22) return '\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}';
+  if(slug==='wales' || id===23) return '\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}';
+  if(slug==='northern-ireland' || id===24) return '\u{1F1EC}\u{1F1E7}';
+  let code=String(c.code||'').trim().toUpperCase();
+  if(code==='UK') code='GB';
+  if(/^[A-Z]{2}$/.test(code)) return String.fromCodePoint(0x1F1E6+code.charCodeAt(0)-65, 0x1F1E6+code.charCodeAt(1)-65);
+  return '';
+}
 function ov2Athlete(aid){
-  return ov2Memo(ov2AthCache, String(aid), ()=>fetchJson(API_BASE+'/athletes/?'+COMMON+'&athletes='+aid+'&fullDetails=true', 300000).then(d=>d&&d.athletes&&d.athletes[0]||null));
+  return ov2Memo(ov2AthCache, String(aid), ()=>fetchJson(API_BASE+'/athletes/?'+COMMON+'&athletes='+aid+'&fullDetails=true', 300000).then(d=>{
+    const a=d&&d.athletes&&d.athletes[0]||null;
+    if(a && d.countries && a.nationalityId){
+      const c=d.countries.find(x=>x && x.id===a.nationalityId && !x.isNotReal && !x.isInternational);
+      if(c && c.name) a._natCountry={id:c.id, name:String(c.name).trim(), slug:String(c.nameForURL||'').toLowerCase(), code:String(c.code||'').toUpperCase()};
+    }
+    return a;
+  }));
 }
 async function ov2Geo(game){
   const v=(game&&game.venue)||{};
@@ -9022,9 +9068,19 @@ async function ov2HydrateRoot(root){
           if(a){
             if(a.gender===2){ const k=rf.querySelector('.ov2-ref-txt .k'); if(k) k.textContent='שופטת המשחק'; }
             const txt=rf.querySelector('.ov2-ref-txt');
-            // v168/v174: show age only when verifiable, always beside referee details (under name)
+            // v168/v174/v176: show verified origin (flag + Hebrew country) & verifiable age beside referee details
+            const nc=a._natCountry||null;
+            const natName=(nc&&nc.name)?String(nc.name).trim():'';
+            const natFlag=nc?ov2CountryFlag(nc):'';
             const refAge=Number(a.age)||0;
-            if(txt && refAge>=16 && refAge<=90 && !txt.querySelector('.ov2-ref-age')) txt.insertAdjacentHTML('beforeend','<div class="ov2-ref-age">גיל '+esc(String(refAge))+'</div>');
+            const hasAge=refAge>=16 && refAge<=90;
+            if(txt && (natName || hasAge) && !txt.querySelector('.ov2-ref-meta')){
+              const parts=[];
+              if(natName) parts.push('<span class="ov2-ref-nat">'+(natFlag?'<span class="ov2-ref-flag" aria-hidden="true">'+natFlag+'</span>':'')+esc(natName)+'</span>');
+              if(natName && hasAge) parts.push('<span class="ov2-ref-dot" aria-hidden="true">·</span>');
+              if(hasAge) parts.push('<span class="ov2-ref-age">גיל '+esc(String(refAge))+'</span>');
+              txt.insertAdjacentHTML('beforeend','<div class="ov2-ref-meta">'+parts.join('')+'</div>');
+            }
           }
         }).catch(()=>{});
         ov2ImgOk('https://imagescache.365scores.com/image/upload/f_png,w_150,h_150,c_limit/Athletes/'+off.athleteId).then(im=>{

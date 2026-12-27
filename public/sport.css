@@ -2175,9 +2175,11 @@ i.hlv-card.r{background:#ff3b4e}
 }
 .hlv-card.is-pre .hlv-board{margin:12px 0 14px}
 /* v174: polished 3D logo-only broadcast button + pronounced press effect + referee age under name */
-#team-sheet .ov2-ref-age{
-  margin-top:3px;font-size:.78rem;font-weight:700;color:#93a1b3;line-height:1.15;
-}
+#team-sheet .ov2-ref-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:3px;font-size:12px;font-weight:700;color:#9fb0c8;line-height:1.25}
+#team-sheet .ov2-ref-nat{display:inline-flex;align-items:center;gap:4px;color:#cdd9ea}
+#team-sheet .ov2-ref-flag{font-size:13px;line-height:1}
+#team-sheet .ov2-ref-dot{opacity:.45}
+#team-sheet .ov2-ref-age{font-size:12px;font-weight:700;color:#9fb0c8;line-height:1.25}
 #team-sheet .ov2-ref-tv.is-linked{padding:2px 0;align-items:center}
 #team-sheet a.ov2-ref-tv-3d{
   position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;
