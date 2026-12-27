@@ -295,7 +295,7 @@ const TV_HE={
   sport1:'ספורט 1',sport2:'ספורט 2',sport3:'ספורט 3',sport4:'ספורט 4',
   sport5:'ספורט 5',sport5plus:'ספורט 5+',sport5live:'ספורט 5 לייב',sport5stars:'ספורט 5 Stars',
   sport5gold:'ספורט 5 Gold',sport5max:'ספורט 5 MAX',sport54k:'ספורט 5 4K',
-  one:'ערוץ ONE',one2:'ONE 2',onedoco:'ONE DOCO',edge:'EDGE',ch16:'ערוץ 16'
+  one:'ערוץ ONE',one2:'ONE 2'
 };
 const TV_LOCAL={
   sport1:'/tv/bb1.png?v=165', /* v165: bb1.png תוקן — הכיל לוגו ספורט 4 */
@@ -310,10 +310,7 @@ const TV_LOCAL={
   sport5max:'/tv/sport5max.png?v=176',
   sport54k:'/tv/sport54k.png?v=176',
   one:'/tv/one.png?v=176',
-  one2:'/tv/one2.png?v=176',
-  onedoco:'/tv/onedoco.png?v=176',
-  edge:'/tv/edge.png?v=176',
-  ch16:'/tv/ch16.png?v=176'
+  one2:'/tv/one2.png?v=176'
 };
 const TV_BY_ID={
   4:'sport1',
@@ -333,11 +330,9 @@ function normTvName(name){
 function tvKeyFromName(name){
   const n=normTvName(name);
   if(!n) return null;
-  if(/(?:one|וואן)\s*(?:doco|דוקו)/.test(n)) return 'onedoco';
+  if(/(?:one|וואן)\s*(?:doco|דוקו)/.test(n)) return null;
   if(/(?:^|\s)(?:one|וואן)\s*2(?:\s|$)/.test(n)) return 'one2';
   if(/(?:^|\s)(?:ערוץ\s*)?(?:one|וואן)(?!\s*2)(?:\s|$)/.test(n)) return 'one';
-  if(/(?:^|\s)edge(?:\s|$)|אדג/.test(n)) return 'edge';
-  if(/(?:ערוץ|channel|ch)\s*16(?:\s|$)/.test(n)) return 'ch16';
   if(/5\s*sport\s*4k|(?:ספורט|sport)?\s*5\s*4k|4k\s*(?:ספורט|sport)?\s*5/.test(n)) return 'sport54k';
   if(/(?:ספורט|sport)?\s*5\s*(?:plus|פלוס|\+)/.test(n)) return 'sport5plus';
   if(/(?:ספורט|sport)?\s*5\s*(?:live|לייב)/.test(n)) return 'sport5live';
