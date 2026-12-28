@@ -45,6 +45,15 @@ function showPage(name, push){
 document.querySelectorAll('.bottom-nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 const XFEED_KEY='sportbb_xfeed';
 let xFeedAt=0;
+let xItems=[];
+let xSeen=new Set();
+let xCursor=null;
+let xHasMore=true;
+let xLoading=false;
+let xGen=0;
+let xFilterFrom='';
+let xFilterTo='';
+let xObserver=null;
 function xWhen(t){
   if(!t) return '';
   const m=Math.max(1, Math.round((Date.now()-t)/60000));
@@ -53,33 +62,226 @@ function xWhen(t){
   if(h<24) return 'לפני '+h+' שע׳';
   return 'לפני '+Math.round(h/24)+' ימים';
 }
-function paintXFeed(items){
-  const box=document.getElementById('x-feed');
-  if(!box||!items||!items.length) return;
-  box.innerHTML=items.map(t=>'<a class="x-card" href="'+esc(t.href)+'" target="_blank" rel="noopener noreferrer">'+
+function xCardHtml(t){
+  return '<a class="x-card" data-xid="'+esc(t.id||'')+'" href="'+esc(t.href)+'" target="_blank" rel="noopener noreferrer">'+
     '<div class="x-top"><img class="x-av" src="'+esc(t.avatar)+'" alt="" width="36" height="36" decoding="async">'+
     '<div class="x-who"><b>'+esc(t.name)+'</b><span>@'+esc(t.handle)+' · '+esc(xWhen(t.time))+'</span></div></div>'+
     (t.text?'<p>'+esc(t.text)+'</p>':'')+
     (t.photo?'<img class="x-photo" src="'+esc(t.photo)+'" alt="" loading="lazy" decoding="async">':'')+
-    '</a>').join('');
+    '</a>';
 }
-function loadXFeed(){
+function xFmtLocal(v){
+  if(!v) return '';
+  const m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if(!m) return v;
+  return m[3]+'.'+m[2]+'.'+m[1]+' '+m[4]+':'+m[5];
+}
+function ensureXChrome(){
   const box=document.getElementById('x-feed');
   if(!box) return;
-  if(xFeedAt && Date.now()-xFeedAt<25000 && box.querySelector('.x-card')) return;
-  if(!box.querySelector('.x-card')){
-    try{ const w=JSON.parse(localStorage.getItem(XFEED_KEY)||'null'); if(w&&w.length) paintXFeed(w); }catch{}
+  if(!document.getElementById('x-filter')){
+    const bar=document.createElement('div');
+    bar.id='x-filter';
+    bar.className='x-filter';
+    bar.innerHTML='<button type="button" class="x-filter-chip" id="x-filter-toggle" aria-expanded="false" aria-controls="x-filter-panel">'+
+      '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>'+
+      '<span id="x-filter-label">סינון לפי תאריך ושעה</span></button>'+
+      '<button type="button" class="x-filter-clear" id="x-filter-clear" hidden>נקה</button>'+
+      '<div class="x-filter-panel" id="x-filter-panel" hidden>'+
+        '<label>מתאריך ושעה<input type="datetime-local" id="x-filter-from" dir="ltr"></label>'+
+        '<label>עד תאריך ושעה<input type="datetime-local" id="x-filter-to" dir="ltr"></label>'+
+        '<div class="x-filter-actions"><button type="button" class="x-filter-apply" id="x-filter-apply">הצג</button>'+
+        '<button type="button" class="x-filter-reset" id="x-filter-reset">נקה סינון</button></div>'+
+      '</div>';
+    box.parentNode.insertBefore(bar, box);
+    const toggle=bar.querySelector('#x-filter-toggle');
+    const panel=bar.querySelector('#x-filter-panel');
+    toggle.addEventListener('click',()=>{
+      const open=panel.hidden;
+      panel.hidden=!open;
+      toggle.setAttribute('aria-expanded', open?'true':'false');
+      bar.classList.toggle('open', open);
+    });
+    bar.querySelector('#x-filter-apply').addEventListener('click',()=>{
+      xFilterFrom=bar.querySelector('#x-filter-from').value||'';
+      xFilterTo=bar.querySelector('#x-filter-to').value||'';
+      panel.hidden=true;
+      toggle.setAttribute('aria-expanded','false');
+      bar.classList.remove('open');
+      syncXFilterUi();
+      resetAndLoadX(true);
+    });
+    const clear=()=>{
+      xFilterFrom=''; xFilterTo='';
+      bar.querySelector('#x-filter-from').value='';
+      bar.querySelector('#x-filter-to').value='';
+      panel.hidden=true;
+      toggle.setAttribute('aria-expanded','false');
+      bar.classList.remove('open');
+      syncXFilterUi();
+      resetAndLoadX(true);
+    };
+    bar.querySelector('#x-filter-reset').addEventListener('click', clear);
+    bar.querySelector('#x-filter-clear').addEventListener('click', clear);
   }
-  const xEmpty=()=>{
-    if(box.querySelector('.x-card')) return;
-    box.innerHTML='<div class="glass state-msg">אין עדכונים להצגה כרגע — ננסה שוב בעוד רגע</div>';
-  };
-  fetch('/api/x-list').then(r=>r.json()).then(items=>{
-    if(!Array.isArray(items)||!items.length){ xEmpty(); return; }
-    xFeedAt=Date.now();
-    try{ localStorage.setItem(XFEED_KEY, JSON.stringify(items)); }catch{}
-    paintXFeed(items);
-  }).catch(()=>{ xEmpty(); });
+  if(!document.getElementById('x-sentinel')){
+    const sent=document.createElement('div');
+    sent.id='x-sentinel';
+    sent.className='x-sentinel';
+    sent.setAttribute('aria-live','polite');
+    box.parentNode.insertBefore(sent, box.nextSibling);
+  }
+  bindXObserver();
+}
+function syncXFilterUi(){
+  const label=document.getElementById('x-filter-label');
+  const clear=document.getElementById('x-filter-clear');
+  const chip=document.getElementById('x-filter-toggle');
+  const on=!!(xFilterFrom||xFilterTo);
+  if(chip) chip.classList.toggle('on', on);
+  if(clear) clear.hidden=!on;
+  if(!label) return;
+  if(!on){ label.textContent='סינון לפי תאריך ושעה'; return; }
+  const a=xFilterFrom?xFmtLocal(xFilterFrom):'ההתחלה';
+  const b=xFilterTo?xFmtLocal(xFilterTo):'עכשיו';
+  label.textContent=a+' – '+b;
+}
+function setXSentinel(state){
+  const sent=document.getElementById('x-sentinel');
+  if(!sent) return;
+  if(state==='loading') sent.innerHTML='<span class="x-more-load"><i></i>טוען עדכונים קודמים…</span>';
+  else if(state==='end' && xItems.length) sent.innerHTML='<span class="x-more-end">אין עדכונים ישנים יותר בטווח הזה</span>';
+  else sent.innerHTML='';
+}
+function paintXFeed(items){
+  const box=document.getElementById('x-feed');
+  if(!box) return;
+  xItems=[];
+  xSeen=new Set();
+  const list=(items||[]).filter(t=>t && t.id && !xSeen.has(String(t.id)) && (xSeen.add(String(t.id))||true));
+  xItems=list;
+  if(!list.length){
+    const filtered=!!(xFilterFrom||xFilterTo);
+    box.innerHTML='<div class="glass state-msg">'+(filtered?'אין עדכונים בטווח שנבחר':'אין עדכונים להצגה כרגע — ננסה שוב בעוד רגע')+'</div>';
+    return;
+  }
+  box.innerHTML=list.map(xCardHtml).join('');
+}
+function appendXItems(items){
+  const box=document.getElementById('x-feed');
+  if(!box) return;
+  const fresh=[];
+  (items||[]).forEach(t=>{
+    if(!t||!t.id) return;
+    const id=String(t.id);
+    if(xSeen.has(id)) return;
+    xSeen.add(id);
+    fresh.push(t);
+  });
+  if(!fresh.length) return;
+  if(!box.querySelector('.x-card')) box.innerHTML='';
+  box.insertAdjacentHTML('beforeend', fresh.map(xCardHtml).join(''));
+  xItems=xItems.concat(fresh);
+}
+function xQuery(before){
+  const q=new URLSearchParams();
+  q.set('limit','20');
+  q.set('paged','1');
+  if(before) q.set('before', before);
+  if(xFilterFrom) q.set('from', xFilterFrom);
+  if(xFilterTo) q.set('to', xFilterTo);
+  return '/api/x-list?'+q.toString();
+}
+function bindXObserver(){
+  const sent=document.getElementById('x-sentinel');
+  if(!sent || xObserver || typeof IntersectionObserver==='undefined') return;
+  xObserver=new IntersectionObserver(entries=>{
+    if(!entries.some(e=>e.isIntersecting)) return;
+    const page=document.getElementById('page-updates');
+    if(!page || !page.classList.contains('visible')) return;
+    loadMoreX();
+  }, {root:null, rootMargin:'800px 0px', threshold:0});
+  xObserver.observe(sent);
+}
+function resetAndLoadX(force){
+  xCursor=null;
+  xHasMore=true;
+  xFeedAt=0;
+  xItems=[];
+  xSeen=new Set();
+  const box=document.getElementById('x-feed');
+  if(box && force) box.innerHTML='<div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div>';
+  loadXFeed(true);
+}
+function loadMoreX(){
+  if(xLoading || !xHasMore) return;
+  if(!xCursor && !xItems.length) return;
+  loadXPage(true);
+}
+function loadXPage(more){
+  const box=document.getElementById('x-feed');
+  if(!box || xLoading) return;
+  const gen=xGen;
+  xLoading=true;
+  if(more) setXSentinel('loading');
+  const before=more ? xCursor : null;
+  fetch(xQuery(before)).then(r=>r.json()).then(data=>{
+    if(gen!==xGen) return;
+    const items=Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
+    const hasMore=Array.isArray(data) ? false : !!(data && data.hasMore);
+    const next=Array.isArray(data) ? null : (data && data.nextCursor) || null;
+    if(!more){
+      xFeedAt=Date.now();
+      paintXFeed(items);
+      if(!xFilterFrom && !xFilterTo){
+        try{ localStorage.setItem(XFEED_KEY, JSON.stringify(items)); }catch{}
+      }
+    } else {
+      appendXItems(items);
+    }
+    xCursor=next;
+    xHasMore=hasMore && !!next;
+    if(!items.length && more) xHasMore=false;
+    setXSentinel(xHasMore ? '' : 'end');
+    if(!more && !items.length) setXSentinel('');
+  }).catch(()=>{
+    if(gen!==xGen) return;
+    if(!more && !box.querySelector('.x-card')){
+      box.innerHTML='<div class="glass state-msg">אין עדכונים להצגה כרגע — ננסה שוב בעוד רגע</div>';
+    }
+    setXSentinel('');
+  }).finally(()=>{
+    if(gen===xGen) xLoading=false;
+    if(gen===xGen && xHasMore){
+      const sent=document.getElementById('x-sentinel');
+      const page=document.getElementById('page-updates');
+      if(sent && page && page.classList.contains('visible')){
+        const r=sent.getBoundingClientRect();
+        if(r.top < (window.innerHeight||800)+800) loadMoreX();
+      }
+    }
+  });
+}
+function loadXFeed(force){
+  const box=document.getElementById('x-feed');
+  if(!box) return;
+  ensureXChrome();
+  syncXFilterUi();
+  if(!force && xFeedAt && Date.now()-xFeedAt<25000 && box.querySelector('.x-card')) return;
+  if(!force && xItems.length && box.querySelector('.x-card') && !xFilterFrom && !xFilterTo){
+    // רענון עדין של הראש בלי למחוק עדכונים ישנים שכבר נטענו
+  }
+  if(!box.querySelector('.x-card')){
+    try{
+      const w=JSON.parse(localStorage.getItem(XFEED_KEY)||'null');
+      if(w&&w.length && !xFilterFrom && !xFilterTo) paintXFeed(w);
+    }catch{}
+  }
+  if(force) xGen++;
+  if(force){ xLoading=false; }
+  xCursor=null;
+  xHasMore=true;
+  loadXPage(false);
 }
 window.addEventListener('hashchange',()=>{
   const raw=location.hash.slice(1);

@@ -2823,3 +2823,25 @@ header.site-header .header-top{display:none!important}
 /* Updates / stats / featured spacing below the divider */
 #page-updates > main,#page-stats > main,#page-featured > main{padding-top:12px}
 
+
+
+/* v130 / v181: updates infinite scroll + date-time filter */
+.x-filter{margin:2px 12px 10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px;direction:rtl}
+.x-filter-chip{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:7px 12px;border-radius:999px;border:1px solid rgba(196,255,42,.28);background:linear-gradient(180deg,rgba(28,38,24,.96),rgba(14,18,16,.96));color:#F4F7FB;font:800 .82rem Heebo,Rubik,sans-serif;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 0 0 1px rgba(196,255,42,.04);cursor:pointer}
+.x-filter-chip svg{color:#C4FF2A;flex:0 0 auto}
+.x-filter-chip.on{border-color:rgba(196,255,42,.7);box-shadow:0 0 14px rgba(196,255,42,.18)}
+.x-filter-clear{min-height:34px;padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(18,24,32,.9);color:#D5DDE7;font:800 .78rem Heebo,sans-serif;cursor:pointer}
+.x-filter-panel{flex:1 0 100%;display:grid;gap:10px;padding:12px;border-radius:16px;background:#121820;border:1px solid rgba(196,255,42,.16);box-shadow:0 10px 28px rgba(0,0,0,.28)}
+.x-filter-panel[hidden],.x-filter-clear[hidden]{display:none!important}
+.x-filter-panel label{display:grid;gap:6px;color:#C9D3DF;font:800 .78rem Heebo,sans-serif}
+.x-filter-panel input[type="datetime-local"]{width:100%;min-height:42px;border-radius:12px;border:1px solid rgba(196,255,42,.22);background:#0B0E13;color:#F4F7FB;font:700 .9rem Heebo,sans-serif;padding:8px 10px;color-scheme:dark}
+.x-filter-actions{display:flex;gap:8px}
+.x-filter-apply,.x-filter-reset{flex:1;min-height:40px;border-radius:12px;font:800 .86rem Heebo,sans-serif;cursor:pointer}
+.x-filter-apply{border:0;background:#C4FF2A;color:#0B1208}
+.x-filter-reset{border:1px solid rgba(255,255,255,.14);background:transparent;color:#E6EDF5}
+.x-card p{white-space:pre-wrap;overflow:visible;display:block;-webkit-line-clamp:unset;line-clamp:unset}
+.x-sentinel{min-height:28px;margin:4px 12px 88px;display:flex;justify-content:center;align-items:center;color:#9AA6B5;font:700 .78rem Heebo,sans-serif}
+.x-more-load{display:inline-flex;align-items:center;gap:8px}
+.x-more-load i{width:14px;height:14px;border-radius:50%;border:2px solid rgba(196,255,42,.25);border-top-color:#C4FF2A;animation:xspin .7s linear infinite}
+.x-more-end{opacity:.8}
+@keyframes xspin{to{transform:rotate(360deg)}}

@@ -13,12 +13,23 @@ type Item = {
   time: number;
   href: string;
 };
+type ArchiveItem = Item & {
+  src: string;
+  full?: boolean;
+  checkedAt?: number;
+};
 type HeCacheEntry = { he: string; src: string; ts: number };
 type HeCache = Record<string, HeCacheEntry>;
+type FullCacheEntry = { text: string; ts: number; complete: boolean };
+type FullCache = Record<string, FullCacheEntry>;
+type ArchiveMeta = { months: string[]; updatedAt: number; count: number };
 
 const SNAPSHOT = "analytics/x-list.json";
 const HE_CACHE_PATH = "x-list-he-cache.json";
-const HE_CACHE_MAX = 500;
+const FULL_CACHE_PATH = "x-list-fulltext-cache.json";
+const ARCHIVE_META = "x-updates-archive/meta.json";
+const HE_CACHE_MAX = 4000;
+const FULL_CACHE_MAX = 4000;
 const GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"] as const;
 const GEMINI_SYSTEM_INSTRUCTION = [
   "You are a senior Israeli sports journalist writing for Sport5, ONE, and Walla Sport.",
@@ -34,6 +45,9 @@ const GEMINI_SYSTEM_INSTRUCTION = [
 
 let cache: { at: number; items: Item[] } | null = null;
 let heMemCache: HeCache | null = null;
+let fullMemCache: FullCache | null = null;
+let archiveMem: { at: number; items: ArchiveItem[] } | null = null;
+let refreshInflight: Promise<ArchiveItem[]> | null = null;
 
 function decodeEntities(s: string): string {
   return s
@@ -49,7 +63,7 @@ function decodeEntities(s: string): string {
         return "";
       }
     })
-    .replace(/&#(d+);/g, (_, n) => {
+    .replace(/&#(\d+);/g, (_, n) => {
       try {
         return String.fromCodePoint(Number(n));
       } catch {
@@ -61,24 +75,39 @@ function decodeEntities(s: string): string {
 
 function sanitizeText(raw: string): string {
   let text = decodeEntities(raw);
-  // Decode once more in case of double-encoded entities like &amp;quot;
   if (/&(?:#\d+|#x[0-9a-fA-F]+|amp|lt|gt|quot|apos|nbsp);/i.test(text)) {
     text = decodeEntities(text);
   }
   text = text.replace(/^RT\s+@[A-Za-z0-9_]+:\s*/i, "");
   text = text.replace(/https?:\/\/t\.co\/[A-Za-z0-9]+/gi, "");
+  text = text.replace(/https?:\/\/\S+/gi, "");
+  text = text.replace(/https?:\/\/(?:www\.)?(?:x|twitter)\.com\/\S+\/(?:photo|video)\/\d+\S*/gi, "");
+  text = text.replace(/https?:\/\/pic\.(?:x|twitter)\.com\/\S+/gi, "");
   return text.replace(/\s+/g, " ").trim();
+}
+
+function mediaUrls(tw: Record<string, unknown>): Set<string> {
+  const ents = (tw.entities || {}) as { media?: { url?: string }[] };
+  const ext = (tw.extended_entities || {}) as { media?: { url?: string }[] };
+  const drop = new Set<string>();
+  for (const m of ents.media || []) if (m.url) drop.add(m.url);
+  for (const m of ext.media || []) if (m.url) drop.add(m.url);
+  return drop;
 }
 
 function cleanText(tw: Record<string, unknown>): string {
   let text = String(tw.full_text || tw.text || "");
-  const ents = (tw.entities || {}) as {
-    media?: { url?: string }[];
-    urls?: { url?: string; expanded_url?: string }[];
-  };
-  const drop = new Set((ents.media || []).map((m) => m.url).filter(Boolean) as string[]);
-  for (const u of ents.urls || []) if (u.url && drop.has(u.url)) text = text.split(u.url).join("");
+  const drop = mediaUrls(tw);
+  for (const url of drop) text = text.split(url).join("");
   return sanitizeText(text);
+}
+
+function noteTweetText(tw: Record<string, unknown>): string {
+  const note = tw.note_tweet as { text?: string; note_tweet_results?: { result?: { text?: string } } } | undefined;
+  if (!note || typeof note !== "object") return "";
+  const direct = typeof note.text === "string" ? note.text : "";
+  const nested = note.note_tweet_results?.result?.text;
+  return sanitizeText(direct || (typeof nested === "string" ? nested : ""));
 }
 
 function isPrimarilyHebrew(text: string): boolean {
@@ -88,11 +117,15 @@ function isPrimarilyHebrew(text: string): boolean {
   return he >= 4 && he >= nonHeLetters;
 }
 
-function trimHeCache(map: HeCache): HeCache {
+function trimByTs<T extends { ts?: number }>(map: Record<string, T>, max: number): Record<string, T> {
   const entries = Object.entries(map);
-  if (entries.length <= HE_CACHE_MAX) return map;
+  if (entries.length <= max) return map;
   entries.sort((a, b) => (b[1]?.ts || 0) - (a[1]?.ts || 0));
-  return Object.fromEntries(entries.slice(0, HE_CACHE_MAX));
+  return Object.fromEntries(entries.slice(0, max));
+}
+
+function trimHeCache(map: HeCache): HeCache {
+  return trimByTs(map, HE_CACHE_MAX) as HeCache;
 }
 
 async function readHeCacheFromBlob(): Promise<HeCache> {
@@ -114,6 +147,31 @@ async function writeHeCacheToBlob(map: HeCache): Promise<void> {
   }
 }
 
+async function readFullCache(): Promise<FullCache> {
+  if (fullMemCache) return fullMemCache;
+  if (!blobConfigured()) {
+    fullMemCache = {};
+    return fullMemCache;
+  }
+  try {
+    const raw = await blobGetJson<FullCache>(FULL_CACHE_PATH);
+    fullMemCache = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch {
+    fullMemCache = {};
+  }
+  return fullMemCache;
+}
+
+async function writeFullCache(map: FullCache): Promise<void> {
+  fullMemCache = trimByTs(map, FULL_CACHE_MAX) as FullCache;
+  if (!blobConfigured()) return;
+  try {
+    await blobPutJson(FULL_CACHE_PATH, fullMemCache);
+  } catch {
+    /* לא קריטי */
+  }
+}
+
 async function callGeminiBatch(payload: Record<string, string>): Promise<Record<string, string> | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
@@ -127,7 +185,7 @@ async function callGeminiBatch(payload: Record<string, string>): Promise<Record<
   });
 
   for (const model of GEMINI_MODELS) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(apiKey);
     try {
       const res = await fetch(url, {
         method: "POST",
@@ -146,7 +204,7 @@ async function callGeminiBatch(payload: Record<string, string>): Promise<Record<
       };
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!rawText) continue;
-      const cleanedJson = rawText.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
+      const cleanedJson = rawText.replace(/^\s*\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`\s*$/, "").trim();
       const parsed = JSON.parse(cleanedJson) as unknown;
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         const out: Record<string, string> = {};
@@ -187,7 +245,6 @@ async function translateItems(rawItems: Item[]): Promise<Item[]> {
 
   let missing = needCheck.filter((it) => !isHit(it, heMemCache!));
 
-  // If something is missing from in-memory cache, refresh from Blob once in case another instance already translated it.
   if (missing.length && blobConfigured()) {
     const freshBlob = await readHeCacheFromBlob();
     if (Object.keys(freshBlob).length) {
@@ -197,10 +254,15 @@ async function translateItems(rawItems: Item[]): Promise<Item[]> {
   }
 
   if (missing.length) {
-    const batchPayload: Record<string, string> = {};
-    for (const it of missing) batchPayload[it.id] = it.text;
-    const translated = await callGeminiBatch(batchPayload);
-    if (translated) {
+    const translated: Record<string, string> = {};
+    for (let i = 0; i < missing.length; i += 12) {
+      const chunk = missing.slice(i, i + 12);
+      const batchPayload: Record<string, string> = {};
+      for (const it of chunk) batchPayload[it.id] = it.text;
+      const part = await callGeminiBatch(batchPayload);
+      if (part) Object.assign(translated, part);
+    }
+    if (Object.keys(translated).length) {
       const now = Date.now();
       let added = 0;
       for (const it of missing) {
@@ -226,7 +288,6 @@ async function translateItems(rawItems: Item[]): Promise<Item[]> {
   });
 }
 
-/** גיבוי אחרון שנשמר ב-Blob, כדי שגם מופע שרת חדש יחזיר עדכונים אמיתיים כש-X לא זמין. */
 async function readSnapshot(): Promise<Item[]> {
   if (!blobConfigured()) return [];
   try {
@@ -246,66 +307,508 @@ async function writeSnapshot(items: Item[]) {
   }
 }
 
-async function pull(): Promise<Item[]> {
-  const res = await fetch(LIST, { headers: { "user-agent": "Mozilla/5.0" } });
+function israelMonth(ts: number): string {
+  const ymd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jerusalem",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(ts || Date.now()));
+  return ymd.slice(0, 7);
+}
+
+function shardPath(month: string): string {
+  return "x-updates-archive/" + month + ".json";
+}
+
+function cmpIdDesc(a: string, b: string): number {
+  try {
+    const d = BigInt(b || "0") - BigInt(a || "0");
+    return d > 0n ? 1 : d < 0n ? -1 : 0;
+  } catch {
+    return b.localeCompare(a);
+  }
+}
+
+function sortNewest(items: ArchiveItem[]): ArchiveItem[] {
+  return items.slice().sort((a, b) => (b.time || 0) - (a.time || 0) || cmpIdDesc(a.id, b.id));
+}
+
+function publicItem(it: ArchiveItem): Item {
+  return {
+    id: it.id,
+    name: it.name,
+    handle: it.handle,
+    avatar: it.avatar,
+    text: it.text,
+    photo: it.photo,
+    time: it.time,
+    href: it.href,
+  };
+}
+
+async function readMeta(): Promise<ArchiveMeta> {
+  if (!blobConfigured()) return { months: [], updatedAt: 0, count: 0 };
+  try {
+    const meta = await blobGetJson<ArchiveMeta>(ARCHIVE_META);
+    if (meta && Array.isArray(meta.months)) return meta;
+  } catch {
+    /* ignore */
+  }
+  return { months: [], updatedAt: 0, count: 0 };
+}
+
+async function readShard(month: string): Promise<ArchiveItem[]> {
+  if (!blobConfigured()) return [];
+  try {
+    const data = await blobGetJson<{ items?: ArchiveItem[] } | ArchiveItem[]>(shardPath(month));
+    if (Array.isArray(data)) return data;
+    if (data && Array.isArray(data.items)) return data.items;
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+async function loadArchive(force = false): Promise<ArchiveItem[]> {
+  if (!force && archiveMem && Date.now() - archiveMem.at < 15_000) return archiveMem.items;
+  const meta = await readMeta();
+  const months = [...new Set(meta.months)].sort();
+  const chunks = await Promise.all(months.map((m) => readShard(m)));
+  const byId = new Map<string, ArchiveItem>();
+  for (const chunk of chunks) {
+    for (const it of chunk) {
+      if (!it || !it.id) continue;
+      const prev = byId.get(it.id);
+      if (!prev || (it.src || "").length >= (prev.src || "").length) byId.set(it.id, it);
+    }
+  }
+  const items = sortNewest([...byId.values()]);
+  archiveMem = { at: Date.now(), items };
+  return items;
+}
+
+function preferItem(prev: ArchiveItem | undefined, next: ArchiveItem): ArchiveItem {
+  if (!prev) return next;
+  const prevLen = (prev.src || prev.text || "").length;
+  const nextLen = (next.src || next.text || "").length;
+  if (nextLen > prevLen + 2) {
+    return {
+      ...prev,
+      ...next,
+      full: next.full || prev.full,
+      photo: next.photo || prev.photo,
+      avatar: next.avatar || prev.avatar,
+    };
+  }
+  if (prevLen > nextLen + 2) {
+    return {
+      ...next,
+      ...prev,
+      photo: prev.photo || next.photo,
+      avatar: prev.avatar || next.avatar,
+      name: prev.name || next.name,
+      handle: prev.handle || next.handle,
+    };
+  }
+  const prevTranslated = prev.src && prev.text && prev.text !== prev.src;
+  const nextTranslated = next.src && next.text && next.text !== next.src;
+  const text = nextTranslated || !prevTranslated ? next.text || prev.text : prev.text;
+  return {
+    ...prev,
+    ...next,
+    text,
+    src: next.src || prev.src,
+    full: Boolean(prev.full || next.full),
+    photo: next.photo || prev.photo,
+    avatar: next.avatar || prev.avatar,
+  };
+}
+
+async function mergeArchive(incoming: ArchiveItem[]): Promise<ArchiveItem[]> {
+  const current = await loadArchive(true);
+  const byId = new Map<string, ArchiveItem>();
+  for (const it of current) if (it?.id) byId.set(it.id, it);
+  let changed = false;
+  for (const it of incoming) {
+    if (!it?.id) continue;
+    const prev = byId.get(it.id);
+    const merged = preferItem(prev, it);
+    if (!prev || JSON.stringify(prev) !== JSON.stringify(merged)) changed = true;
+    byId.set(it.id, merged);
+  }
+  const all = sortNewest([...byId.values()]);
+  if (!changed && current.length) {
+    archiveMem = { at: Date.now(), items: all };
+    return all;
+  }
+  if (!blobConfigured()) {
+    archiveMem = { at: Date.now(), items: all };
+    return all;
+  }
+  const groups = new Map<string, ArchiveItem[]>();
+  for (const it of all) {
+    const month = israelMonth(it.time || Date.now());
+    const list = groups.get(month) || [];
+    list.push(it);
+    groups.set(month, list);
+  }
+  const touched = new Set<string>();
+  for (const it of incoming) touched.add(israelMonth(it.time || Date.now()));
+  for (const month of touched) {
+    const list = groups.get(month) || [];
+    try {
+      await blobPutJson(shardPath(month), { items: sortNewest(list) });
+    } catch {
+      /* לא קריטי */
+    }
+  }
+  const meta = await readMeta();
+  const months = [...new Set([...(meta.months || []), ...groups.keys()])].sort();
+  try {
+    await blobPutJson(ARCHIVE_META, { months, updatedAt: Date.now(), count: all.length } satisfies ArchiveMeta);
+  } catch {
+    /* לא קריטי */
+  }
+  archiveMem = { at: Date.now(), items: all };
+  return all;
+}
+
+type Pulled = ArchiveItem & { sourceId: string; suspect: boolean };
+
+function photoOf(tw: Record<string, unknown> | null | undefined): string {
+  if (!tw) return "";
+  const ents = (tw.entities || {}) as { media?: { media_url_https?: string }[] };
+  const ext = (tw.extended_entities || {}) as { media?: { media_url_https?: string }[] };
+  const media = (ext.media && ext.media[0]) || (ents.media && ents.media[0]) || null;
+  return media && media.media_url_https ? String(media.media_url_https) + "?name=small" : "";
+}
+
+function looksTruncated(tw: Record<string, unknown>, cleaned: string): boolean {
+  const raw = String(tw.full_text || tw.text || "").trim();
+  if (/[…]|\.\.\.$/.test(raw)) return true;
+  const dtr = tw.display_text_range;
+  if (Array.isArray(dtr) && Number(dtr[1]) >= 270) return true;
+  if (raw.length >= 250 || cleaned.length >= 240) return true;
+  return false;
+}
+
+async function pull(): Promise<Pulled[]> {
+  const res = await fetch(LIST, { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error("x");
   const html = await res.text();
   const m = html.match(/<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/);
   if (!m) return [];
   const data = JSON.parse(m[1]);
   const entries = data?.props?.pageProps?.timeline?.entries || [];
-  const out: Item[] = [];
+  const out: Pulled[] = [];
   for (const e of entries) {
     const tw = e?.content?.tweet;
     if (!tw) continue;
     const user = tw.user || {};
-    const media = (tw.entities && tw.entities.media && tw.entities.media[0]) || null;
-    const photo = media && media.media_url_https ? String(media.media_url_https) + "?name=small" : "";
+    const rt = tw.retweeted_status && typeof tw.retweeted_status === "object" ? (tw.retweeted_status as Record<string, unknown>) : null;
+    const srcTw = rt || (tw as Record<string, unknown>);
+    const note = noteTweetText(srcTw) || noteTweetText(tw as Record<string, unknown>);
+    const base = note || cleanText(srcTw);
     const id = String(tw.id_str || tw.conversation_id_str || "");
     const handle = String(user.screen_name || "");
+    const sourceId = String((srcTw.id_str as string) || id);
+    const photo = photoOf(tw as Record<string, unknown>) || photoOf(srcTw);
     out.push({
       id,
+      sourceId,
       name: String(user.name || handle),
       handle,
       avatar: String(user.profile_image_url_https || ""),
-      text: cleanText(tw),
+      text: base,
+      src: base,
       photo,
       time: new Date(tw.created_at).getTime() || 0,
       href: "https://x.com" + String(tw.permalink || "/" + handle + "/status/" + id),
+      full: Boolean(note),
+      suspect: !note && (looksTruncated(srcTw, base) || Boolean(rt && /[…]|\.\.\.$/.test(String(tw.full_text || tw.text || "").trim()))),
     });
-    if (out.length >= 16) break;
   }
   return out;
+}
+
+async function fetchFxFullText(sourceId: string): Promise<string | null> {
+  try {
+    const res = await fetch("https://api.fxtwitter.com/status/" + encodeURIComponent(sourceId), {
+      headers: { "user-agent": "Mozilla/5.0", accept: "application/json" },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { tweet?: { text?: string } };
+    const text = data?.tweet?.text;
+    if (!text || typeof text !== "string") return null;
+    return sanitizeText(text);
+  } catch {
+    return null;
+  }
+}
+
+async function expandFullTexts(items: Pulled[], archive: ArchiveItem[]): Promise<Pulled[]> {
+  const archived = new Map(archive.map((it) => [it.id, it]));
+  const cacheFull = await readFullCache();
+  let cacheDirty = false;
+  const jobs: Pulled[] = [];
+
+  for (const it of items) {
+    const prev = archived.get(it.id);
+    if (prev?.src && prev.src.length > (it.src || "").length + 2) {
+      it.src = prev.src;
+      it.text = prev.src;
+      it.full = true;
+      it.suspect = false;
+      continue;
+    }
+    const cached = cacheFull[it.sourceId];
+    if (cached?.text && cached.text.length > (it.src || "").length + 2) {
+      it.src = cached.text;
+      it.text = cached.text;
+      it.full = true;
+      it.suspect = false;
+      continue;
+    }
+    if (cached?.complete && cached.text) {
+      if (cached.text.length >= (it.src || "").length) {
+        it.src = cached.text;
+        it.text = cached.text;
+      }
+      it.full = true;
+      it.suspect = false;
+      continue;
+    }
+    if (prev?.full && prev.src && prev.src === it.src) {
+      it.full = true;
+      it.suspect = false;
+      continue;
+    }
+    if (it.suspect) jobs.push(it);
+    else it.full = true;
+  }
+
+  const queue = jobs.slice(0, 24);
+  const workers = Array.from({ length: Math.min(6, queue.length) }, async () => {
+    while (queue.length) {
+      const it = queue.shift();
+      if (!it) break;
+      const full = await fetchFxFullText(it.sourceId);
+      if (full == null) continue;
+      const longer = full.length > (it.src || "").length + 2;
+      const chosen = longer ? full : it.src;
+      cacheFull[it.sourceId] = { text: chosen, ts: Date.now(), complete: true };
+      cacheDirty = true;
+      if (longer) {
+        it.src = full;
+        it.text = full;
+      }
+      it.full = true;
+      it.suspect = false;
+    }
+  });
+  await Promise.all(workers);
+  if (cacheDirty) await writeFullCache(cacheFull);
+  return items;
+}
+
+async function translateArchiveItems(items: ArchiveItem[], previous: ArchiveItem[]): Promise<ArchiveItem[]> {
+  const prevById = new Map(previous.map((it) => [it.id, it]));
+  const pending: Item[] = [];
+  for (const it of items) {
+    const src = sanitizeText(it.src || it.text || "");
+    it.src = src;
+    const prev = prevById.get(it.id);
+    if (prev && prev.src === src && prev.text && (isPrimarilyHebrew(src) || prev.text !== prev.src || isPrimarilyHebrew(prev.text))) {
+      it.text = prev.text;
+      continue;
+    }
+    pending.push({ ...publicItem(it), text: src });
+  }
+  if (pending.length) {
+    const translated = await translateItems(pending);
+    const byId = new Map(translated.map((it) => [it.id, it.text]));
+    for (const it of items) {
+      const next = byId.get(it.id);
+      if (next) it.text = next;
+      else if (!it.text) it.text = it.src;
+    }
+  }
+  return items;
+}
+
+async function refreshArchive(): Promise<ArchiveItem[]> {
+  if (refreshInflight) return refreshInflight;
+  refreshInflight = (async () => {
+    const previous = await loadArchive();
+    let pulled: Pulled[] = [];
+    try {
+      pulled = await pull();
+    } catch {
+      pulled = [];
+    }
+    if (pulled.length) {
+      const expanded = await expandFullTexts(pulled, previous);
+      const translated = await translateArchiveItems(expanded, previous);
+      const merged = await mergeArchive(translated);
+      const latest = sortNewest(merged).slice(0, 16).map(publicItem);
+      cache = { at: Date.now(), items: latest };
+      await writeSnapshot(latest);
+      return merged;
+    }
+    if (previous.length) return previous;
+    const snap = await readSnapshot();
+    if (snap.length) {
+      const asArchive: ArchiveItem[] = snap.map((it) => ({
+        ...it,
+        src: sanitizeText(it.text || ""),
+        text: it.text,
+      }));
+      const translated = await translateArchiveItems(asArchive, []);
+      return mergeArchive(translated);
+    }
+    return [];
+  })().finally(() => {
+    refreshInflight = null;
+  });
+  return refreshInflight;
+}
+
+function jerusalemOffsetMs(utcMs: number): number {
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jerusalem",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(fmt.formatToParts(new Date(utcMs)).map((p) => [p.type, p.value]));
+  const asUTC = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour),
+    Number(parts.minute),
+    Number(parts.second),
+  );
+  return asUTC - utcMs;
+}
+
+function parseIsraelDateTime(raw: string, bound: "from" | "to"): number | null {
+  const s = (raw || "").trim();
+  if (!s) return null;
+  if (/^\d{12,}$/.test(s)) return Number(s);
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+    const t = Date.parse(s);
+    return Number.isFinite(t) ? t : null;
+  }
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (!m) {
+    const t = Date.parse(s);
+    return Number.isFinite(t) ? t : null;
+  }
+  const dateOnly = !m[4];
+  const hh = m[4] ? Number(m[4]) : bound === "to" ? 23 : 0;
+  const mm = m[5] ? Number(m[5]) : bound === "to" ? 59 : 0;
+  const ss = m[6] ? Number(m[6]) : bound === "to" ? 59 : 0;
+  const wall = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hh, mm, ss);
+  let utc = wall - jerusalemOffsetMs(wall);
+  utc = wall - jerusalemOffsetMs(utc);
+  if (bound === "to" && dateOnly) utc += 999;
+  if (bound === "to" && m[4] && !m[6]) utc += 59_999;
+  return utc;
+}
+
+function applyBefore(items: ArchiveItem[], before: string): ArchiveItem[] {
+  const raw = (before || "").trim();
+  if (!raw) return items;
+  const pair = raw.match(/^(\d{10,})_(\d{5,})$/);
+  if (pair) {
+    const t = Number(pair[1]);
+    const id = pair[2];
+    return items.filter((it) => it.time < t || (it.time === t && cmpIdDesc(it.id, id) > 0));
+  }
+  if (/^\d{5,}$/.test(raw)) {
+    const found = items.find((it) => it.id === raw);
+    if (found) {
+      return items.filter((it) => it.time < found.time || (it.time === found.time && cmpIdDesc(it.id, found.id) > 0));
+    }
+    return items.filter((it) => cmpIdDesc(it.id, raw) > 0);
+  }
+  const t = parseIsraelDateTime(raw, "from");
+  if (t == null) return items;
+  return items.filter((it) => it.time < t);
+}
+
+function cursorOf(it: ArchiveItem): string {
+  return String(it.time || 0) + "_" + it.id;
+}
+
+function wantsPaged(url: URL): boolean {
+  const p = url.searchParams;
+  return ["limit", "before", "from", "to", "paged"].some((k) => p.has(k));
 }
 
 export const Route = createFileRoute("/api/x-list")({
   server: {
     handlers: {
-      GET: async () => {
-        const headers = { "cache-control": "public, max-age=20, stale-while-revalidate=90" };
-        const now = Date.now();
-        if (cache && now - cache.at < 40_000) return Response.json(cache.items, { headers });
-        // v179/v180: אף פעם לא 502. אם X נכשל — מחזירים את המטמון או את הגיבוי האחרון מ-Blob, ואם אין — מערך ריק עם 200.
-        let items: Item[] = [];
+      GET: async ({ request }) => {
+        const headers = { "cache-control": "public, max-age=15, stale-while-revalidate=60" };
+        const url = new URL(request.url);
         try {
-          items = await pull();
+          const paged = wantsPaged(url);
+          const fresh = cache && Date.now() - cache.at < 40_000 && archiveMem && Date.now() - archiveMem.at < 40_000;
+          const archive = fresh && archiveMem ? archiveMem.items : await refreshArchive();
+
+          if (!paged) {
+            if (cache?.items?.length && Date.now() - cache.at < 40_000) return Response.json(cache.items, { headers });
+            const latest = sortNewest(archive).slice(0, 16).map(publicItem);
+            if (latest.length) {
+              cache = { at: Date.now(), items: latest };
+              return Response.json(latest, { headers });
+            }
+            if (cache?.items?.length) return Response.json(cache.items, { headers });
+            const snap = await readSnapshot();
+            return Response.json(Array.isArray(snap) ? snap : [], { headers });
+          }
+
+          const limitRaw = Number(url.searchParams.get("limit") || "20");
+          const limit = Number.isFinite(limitRaw) ? Math.min(50, Math.max(1, Math.floor(limitRaw))) : 20;
+          const from = parseIsraelDateTime(url.searchParams.get("from") || "", "from");
+          const to = parseIsraelDateTime(url.searchParams.get("to") || "", "to");
+          let items = sortNewest(archive);
+          if (from != null) items = items.filter((it) => (it.time || 0) >= from);
+          if (to != null) items = items.filter((it) => (it.time || 0) <= to);
+          const before = url.searchParams.get("before") || "";
+          if (before) items = applyBefore(items, before);
+          const page = items.slice(0, limit);
+          const hasMore = items.length > page.length;
+          const nextCursor = hasMore && page.length ? cursorOf(page[page.length - 1]) : null;
+          const repaired = await translateArchiveItems(
+            page.map((it) => ({ ...it })),
+            archive,
+          );
+          return Response.json(
+            {
+              items: repaired.map(publicItem),
+              nextCursor,
+              hasMore,
+              count: page.length,
+              total: items.length + (before ? 0 : 0),
+            },
+            { headers },
+          );
         } catch {
-          items = [];
+          if (!wantsPaged(url)) {
+            const snap = await readSnapshot();
+            return Response.json(cache?.items?.length ? cache.items : snap, { headers });
+          }
+          return Response.json({ items: [], nextCursor: null, hasMore: false, count: 0, total: 0 }, { headers });
         }
-        if (items.length) {
-          const translated = await translateItems(items);
-          cache = { at: now, items: translated };
-          await writeSnapshot(translated);
-          return Response.json(translated, { headers });
-        }
-        if (cache?.items?.length) return Response.json(cache.items, { headers });
-        const snap = await readSnapshot();
-        if (snap.length) {
-          const translatedSnap = await translateItems(snap);
-          cache = { at: now - 20_000, items: translatedSnap };
-          return Response.json(translatedSnap, { headers });
-        }
-        return Response.json([], { headers });
       },
     },
   },
