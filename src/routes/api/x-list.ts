@@ -495,7 +495,7 @@ function looksTruncated(tw: Record<string, unknown>, cleaned: string): boolean {
 
 async function pull(): Promise<Pulled[]> {
   const res = await fetch(LIST, { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(8000) });
-  if (!res.ok) throw new Error("x");
+  if (!res.ok) throw new Error("x status " + res.status);
   const html = await res.text();
   const m = html.match(/<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/);
   if (!m) return [];
@@ -645,7 +645,9 @@ async function refreshArchive(): Promise<ArchiveItem[]> {
     let pulled: Pulled[] = [];
     try {
       pulled = await pull();
-    } catch {
+      if (!pulled.length) console.error("x-list pull empty");
+    } catch (err) {
+      console.error("x-list pull failed", err instanceof Error ? err.message : "err");
       pulled = [];
     }
     if (pulled.length) {
