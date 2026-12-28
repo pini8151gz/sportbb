@@ -508,7 +508,7 @@ async function fetchTimelineHtml(): Promise<string> {
   }
   // גיבוי כשסינדיקציית X מחזירה 429 מכתובת השרת
   const proxy = "https://api.allorigins.win/raw?url=" + encodeURIComponent(LIST);
-  const res2 = await fetch(proxy, { headers, signal: AbortSignal.timeout(10000) });
+  const res2 = await fetch(proxy, { headers, signal: AbortSignal.timeout(16000) });
   if (!res2.ok) throw new Error("x status " + status + "/" + res2.status);
   const html2 = await res2.text();
   if (!html2.includes("__NEXT_DATA__")) throw new Error("x status " + status + "/proxy-empty");
@@ -662,9 +662,9 @@ async function repairArchivedTexts(archive: ArchiveItem[]): Promise<ArchiveItem[
   const suspects = archive.filter((it) => {
     const text = (it.text || "").trim();
     const src = (it.src || "").trim();
-    if (it.full && !/[…]|\.\.\.$/.test(text) && !/[…]|\.\.\.$/.test(src)) return false;
-    return /[…]|\.\.\.$/.test(text) || /[…]|\.\.\.$/.test(src) || (!it.full && (src.length >= 240 || text.length >= 240));
-  }).slice(0, 20);
+    if (/[…]|\.\.\.$/.test(text) || /[…]|\.\.\.$/.test(src)) return true;
+    return !it.full;
+  }).slice(0, 24);
   if (!suspects.length) return archive;
   const updates: ArchiveItem[] = [];
   const queue = suspects.slice();
