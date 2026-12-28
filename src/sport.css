@@ -1560,3 +1560,48 @@ body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
   .hx-odd{min-height:36px}
   #page-home #home-all.home-all{margin-top:12px;min-height:54px}
 }
+
+/* ===== v129 / v180: C1 stadium hero header + glowing gradient lime divider (approved by Pini) ===== */
+header.site-header{padding:0!important;margin:0!important;border:0!important;background:#000!important;position:relative;overflow:visible!important;gap:0!important;max-width:none!important;width:100%!important;z-index:40}
+header.site-header .header-top{display:none!important}
+.sbb-hero{position:relative;width:100%;max-width:760px;margin:0 auto;background:#000}
+.sbb-img{display:block;width:100%;height:auto;aspect-ratio:1254/294;object-fit:cover;object-position:center}
+.sbb-hit{position:absolute;left:50%;transform:translateX(-50%);top:5%;width:32%;height:50%;display:block;z-index:5;border-radius:12px}
+.sbb-hero-title{position:absolute;left:0;right:0;bottom:3px;display:flex;justify-content:center;z-index:3;pointer-events:none}
+.sbb-t{display:inline-flex;align-items:center;justify-content:center;gap:10px;margin:0;direction:rtl;white-space:nowrap;font-family:'Rubik','Heebo',system-ui,sans-serif;font-size:1.92rem;font-weight:900;letter-spacing:-0.02em;line-height:1.05;color:#fff;text-shadow:0 1px 0 rgba(0,0,0,0.6),0 2px 6px rgba(0,0,0,0.85),0 0 18px rgba(0,0,0,0.9),0 0 30px rgba(0,0,0,0.7)}
+.sbb-sl{display:inline-flex;align-items:center;gap:4px;transform:translateY(1px)}
+.sbb-sl i{display:block;width:6px;height:28px;background:#C4FF2A;transform:skewX(-18deg);border-radius:1.5px;box-shadow:0 0 12px rgba(196,255,42,0.7),0 2px 6px rgba(0,0,0,0.8)}
+.sbb-div{position:relative;width:100%;max-width:760px;margin:9px auto 0;height:1.5px;pointer-events:none;z-index:4;background:linear-gradient(90deg,transparent 5%,rgba(196,255,42,0.28) 28%,#C4FF2A 50%,rgba(196,255,42,0.28) 72%,transparent 95%);box-shadow:0 0 12px rgba(196,255,42,0.45),0 0 3px rgba(196,255,42,0.6)}
+.sbb-div::after{content:"";position:absolute;left:15%;right:15%;top:-7px;height:16px;background:radial-gradient(50% 100% at 50% 50%,rgba(196,255,42,0.16) 0%,rgba(196,255,42,0) 100%)}
+@media (min-width:761px){
+  header.site-header{background:radial-gradient(60% 120% at 50% 60%,rgba(40,70,18,0.35) 0%,#000 70%)!important}
+  .sbb-hero{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 6%,#000 94%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 6%,#000 94%,transparent 100%)}
+}
+@media (min-width:520px){ .sbb-t{font-size:2.2rem} .sbb-sl i{height:32px;width:7px} }
+
+/* Home */
+#page-home #main-content{margin-top:0!important;position:relative}
+#page-home #main-content > section.shell:first-of-type{padding-top:0!important}
+#page-home #today-title.pitch-banner,#today-title{margin-top:12px!important;padding-top:0!important;padding-bottom:0!important}
+
+/* Duplicate in-page titles hidden (the hero shows the page name) */
+#page-results .results-head .section-title,
+#page-abroad .results-head .section-title,
+#page-updates > main > h2.section-title,
+#page-stats > main > h2.section-title,
+#page-featured > main > h2.section-title{display:none!important}
+
+/* Results: share + calendar on the date-strip row, below the divider */
+#page-results > main{position:relative}
+#page-results .results-head{position:absolute!important;left:10px;top:0;height:68px;margin:10px 0 0!important;padding:0!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;z-index:5;width:auto}
+#page-results .results-actions{padding-top:0!important;gap:7px!important;direction:ltr}
+#page-results .results-actions .cal-btn{width:38px!important;height:38px!important;min-height:38px!important;border-radius:12px!important;background:rgba(18,24,18,0.85)!important;border:1px solid rgba(196,255,42,0.16)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,0.05),0 2px 8px rgba(0,0,0,0.35)}
+#page-results .day-strip{margin-top:10px!important;padding-left:104px!important;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 92px,#000 112px,#000 100%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 92px,#000 112px,#000 100%)}
+
+/* Abroad: share + back row below the divider */
+#page-abroad .results-head{justify-content:flex-start!important;padding:10px 16px 2px!important;min-height:0}
+#page-abroad .results-actions{padding-top:0!important}
+
+/* Updates / stats / featured spacing below the divider */
+#page-updates > main,#page-stats > main,#page-featured > main{padding-top:12px}
+

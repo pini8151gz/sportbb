@@ -17,6 +17,12 @@ const LAYOUT_KEY='sportbb_results_layout';
 let resultsGroup='hour';
 let resultsLayout=(function(){try{return localStorage.getItem(LAYOUT_KEY)||'list'}catch{return'list'}})();
 let statsLoadedOnce=false;
+/* v180: stadium hero page title follows the visible page */
+const SBB_HERO_TITLES={home:'דף הבית',results:'תוצאות',stats:'טבלאות',updates:'עדכונים',abroad:'ישראלים באירופה',featured:'המשחק המרכזי'};
+function sbbSetHeroTitle(name){
+  const el=document.getElementById('sbb-page-title');
+  if(el && SBB_HERO_TITLES[name] && el.textContent!==SBB_HERO_TITLES[name]) el.textContent=SBB_HERO_TITLES[name];
+}
 function showPage(name, push){
   if(name==='calendar') name='results';
   if(!document.getElementById('page-'+name)) name='home';
@@ -28,6 +34,7 @@ function showPage(name, push){
     if(on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
   });
   window.scrollTo(0,0);
+  sbbSetHeroTitle(name);
   if(push!==false && location.hash.slice(1).split('/')[0]!==name) location.hash=name;
   if(name==='featured') loadFeatured();
   else if(name==='stats'){ if(!statsLoadedOnce){ statsLoadedOnce=true; loadStats(); } }
@@ -86,6 +93,8 @@ window.addEventListener('hashchange',()=>{
   }
 });
 document.querySelector('.logo').addEventListener('click',e=>{e.preventDefault();showPage('home')});
+document.querySelectorAll('.sbb-hit').forEach(a=>a.addEventListener('click',e=>{e.preventDefault(); if(modal && modal.classList.contains('open')) closeTeam(); showPage('home')}));
+(function(){ const v=document.querySelector('.page.visible'); sbbSetHeroTitle(v?v.id.replace('page-',''):'home'); })();
 document.getElementById('abroad-open')&&document.getElementById('abroad-open').addEventListener('click',()=>showPage('abroad'));
 document.getElementById('abroad-back')&&document.getElementById('abroad-back').addEventListener('click',()=>showPage('home'));
 document.getElementById('home-all')&&document.getElementById('home-all').addEventListener('click',()=>showPage('results'));
