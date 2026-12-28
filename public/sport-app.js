@@ -1409,6 +1409,9 @@ function learnCompetitions(games){
   for(const g of games)if(g.competitionId&&g.competition)compIds.set(g.competition,g.competitionId);
   try{localStorage.setItem('sportbb_comp_ids',JSON.stringify([...compIds]))}catch{}
 }
+/* 365 may also list a previous-day game under today while it is live or just ended. */
+const todayCarryGames=new Map();
+let todayCarryDay='';
 async function fetchGamesRange(fromOff,toOff,ttlMs,mode){
   ttlMs=ttlMs==null?60000:ttlMs;
   mode=mode||'full';
@@ -1416,16 +1419,25 @@ async function fetchGamesRange(fromOff,toOff,ttlMs,mode){
   const bust='&_='+Math.floor(Date.now()/step);
   const byId=new Map();
   let ok=false;
-  const ingest=raw=>{
+  const requestedDay=jerYmd(fromOff);
+  const ingest=(raw,ids)=>{
     if(!raw||typeof raw!=='object')return;
     const list=Array.isArray(raw.games)?raw.games:(raw.lastUpdateId!=null?[]:null);
     if(!list)return;
     ok=true;
+    const trackToday=fromOff===0&&toOff===0&&requestedDay===jerYmd(0);
+    if(trackToday){
+      if(todayCarryDay!==requestedDay){todayCarryGames.clear();todayCarryDay=requestedDay;}
+      const fetched=new Set(ids.map(Number));
+      for(const [id,c] of todayCarryGames) if(fetched.has(c)) todayCarryGames.delete(id);
+    }
     for(const g of list){
       if(!ALLOW.has(Number(g.competitionId))) continue;
       if(!rawKeepGame(g)) continue;
       const m=mapGame(g);
       byId.set(String(m.id),m);
+      if(trackToday&&m.startTime&&dayKey(m.startTime)===jerYmd(-1))
+        todayCarryGames.set(String(m.id),Number(g.competitionId));
     }
   };
   const pull=ids=>fetchJson(
@@ -1435,7 +1447,8 @@ async function fetchGamesRange(fromOff,toOff,ttlMs,mode){
   const pullChunks=async ids=>{
     const chunks=chunkIds(ids.filter(id=>ALLOW.has(Number(id))),16);
     for(let i=0;i<chunks.length;i+=4){
-      (await Promise.all(chunks.slice(i,i+4).map(c=>pull(c)))).forEach(ingest);
+      const batch=chunks.slice(i,i+4);
+      (await Promise.all(batch.map(c=>pull(c)))).forEach((raw,j)=>ingest(raw,batch[j]));
     }
   };
   if(fromOff===toOff && mode==='fast'){
@@ -5037,6 +5050,12 @@ window.addEventListener('focus',()=>{ if(!document.hidden) refreshVisit(); });
    =================================================== */
 
 function dayKey(dt){return new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(dt))}
+function isResultsDayGame(g,key){
+  if(!g||!g.startTime)return false;
+  const start=dayKey(g.startTime);
+  if(start===key)return true;
+  return key===jerYmd(0)&&todayCarryDay===key&&start===jerYmd(-1)&&todayCarryGames.has(String(g.id));
+}
 function matchCenterHtml(g){
   const t=kickoffOf(g);
   return (g.started
@@ -5064,6 +5083,7 @@ function renderDayStrip(){
   const strip=document.getElementById('day-strip');
   if(!strip)return;
   const liveDays=new Set((calGames||[]).filter(g=>g.isLive&&g.startTime).map(g=>dayKey(g.startTime)));
+  if((calGames||[]).some(g=>g&&g.isLive&&isResultsDayGame(g,jerYmd(0)))) liveDays.add(jerYmd(0));
   let out='';
   for(let i=-1;i<=12;i++){
     const [y,m,dd]=jerYmd(i).split('-').map(Number);
@@ -5282,7 +5302,7 @@ async function renderResults(){
     return;
   }
   const tKey=jerYmd(calDay);
-  let games=(calGames||[]).filter(g=>g.startTime&&dayKey(g.startTime)===tKey);
+  let games=(calGames||[]).filter(g=>isResultsDayGame(g,tKey));
   if(!games.length){
     if(!fetchedDays.has(calDay)){
       showResultsLoader(box);
@@ -5349,7 +5369,7 @@ async function loadResultsRange(){
 }
 function resultsDayGames(){
   const tKey=jerYmd(calDay);
-  return (calGames||[]).filter(g=>g.startTime&&dayKey(g.startTime)===tKey);
+  return (calGames||[]).filter(g=>isResultsDayGame(g,tKey));
 }
 function shareScoreOf(g,side){
   const v=g[side]&&g[side].score;
