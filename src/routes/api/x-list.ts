@@ -493,10 +493,30 @@ function looksTruncated(tw: Record<string, unknown>, cleaned: string): boolean {
   return false;
 }
 
+async function fetchTimelineHtml(): Promise<string> {
+  const headers = { "user-agent": "Mozilla/5.0", accept: "text/html,application/xhtml+xml" };
+  let status = 0;
+  try {
+    const res = await fetch(LIST, { headers, signal: AbortSignal.timeout(8000) });
+    status = res.status;
+    if (res.ok) {
+      const html = await res.text();
+      if (html.includes("__NEXT_DATA__")) return html;
+    }
+  } catch {
+    status = status || 0;
+  }
+  // גיבוי כשסינדיקציית X מחזירה 429 מכתובת השרת
+  const proxy = "https://api.allorigins.win/raw?url=" + encodeURIComponent(LIST);
+  const res2 = await fetch(proxy, { headers, signal: AbortSignal.timeout(10000) });
+  if (!res2.ok) throw new Error("x status " + status + "/" + res2.status);
+  const html2 = await res2.text();
+  if (!html2.includes("__NEXT_DATA__")) throw new Error("x status " + status + "/proxy-empty");
+  return html2;
+}
+
 async function pull(): Promise<Pulled[]> {
-  const res = await fetch(LIST, { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(8000) });
-  if (!res.ok) throw new Error("x status " + res.status);
-  const html = await res.text();
+  const html = await fetchTimelineHtml();
   const m = html.match(/<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/);
   if (!m) return [];
   const data = JSON.parse(m[1]);
@@ -638,6 +658,37 @@ async function translateArchiveItems(items: ArchiveItem[], previous: ArchiveItem
   return items;
 }
 
+async function repairArchivedTexts(archive: ArchiveItem[]): Promise<ArchiveItem[]> {
+  const suspects = archive.filter((it) => {
+    const text = (it.text || "").trim();
+    const src = (it.src || "").trim();
+    if (it.full && !/[…]|\.\.\.$/.test(text) && !/[…]|\.\.\.$/.test(src)) return false;
+    return /[…]|\.\.\.$/.test(text) || /[…]|\.\.\.$/.test(src) || (!it.full && (src.length >= 240 || text.length >= 240));
+  }).slice(0, 20);
+  if (!suspects.length) return archive;
+  const updates: ArchiveItem[] = [];
+  const queue = suspects.slice();
+  const workers = Array.from({ length: Math.min(5, queue.length) }, async () => {
+    while (queue.length) {
+      const it = queue.shift();
+      if (!it) break;
+      const full = await fetchFxFullText(it.id);
+      if (!full) continue;
+      const prevSrc = it.src || it.text || "";
+      if (full.length > prevSrc.length + 2 || /[…]|\.\.\.$/.test((it.text || "").trim())) {
+        if (full.length + 2 < prevSrc.length && !/[…]|\.\.\.$/.test((it.text || "").trim())) continue;
+        updates.push({ ...it, src: full, text: full, full: true });
+      } else {
+        updates.push({ ...it, full: true });
+      }
+    }
+  });
+  await Promise.all(workers);
+  if (!updates.length) return archive;
+  const translated = await translateArchiveItems(updates, archive);
+  return mergeArchive(translated);
+}
+
 async function refreshArchive(): Promise<ArchiveItem[]> {
   if (refreshInflight) return refreshInflight;
   refreshInflight = (async () => {
@@ -654,12 +705,12 @@ async function refreshArchive(): Promise<ArchiveItem[]> {
       const expanded = await expandFullTexts(pulled, previous);
       const translated = await translateArchiveItems(expanded, previous);
       const merged = await mergeArchive(translated);
-      const latest = sortNewest(merged).slice(0, 16).map(publicItem);
-      cache = { at: Date.now(), items: latest };
-      await writeSnapshot(latest);
-      return merged;
+      const repaired = await repairArchivedTexts(merged);
+      return repaired;
     }
-    if (previous.length) return previous;
+    if (previous.length) {
+      return repairArchivedTexts(previous);
+    }
     const snap = await readSnapshot();
     if (snap.length) {
       const asArchive: ArchiveItem[] = snap.map((it) => ({
@@ -668,7 +719,8 @@ async function refreshArchive(): Promise<ArchiveItem[]> {
         text: it.text,
       }));
       const translated = await translateArchiveItems(asArchive, []);
-      return mergeArchive(translated);
+      const merged = await mergeArchive(translated);
+      return repairArchivedTexts(merged);
     }
     return [];
   })().finally(() => {
