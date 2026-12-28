@@ -378,11 +378,14 @@ async function readShard(month: string): Promise<ArchiveItem[]> {
 async function loadArchiveFast(): Promise<ArchiveItem[] | null> {
   if (!blobConfigured()) return null;
   try {
+    const dbgL0 = Date.now();
     const blobs = await blobList("x-updates-archive/");
+    const dbgL1 = Date.now();
     const urlOf = new Map(blobs.map((b) => [b.pathname, b.url]));
     const metaUrl = urlOf.get(ARCHIVE_META);
     if (!metaUrl) return null;
     const meta = await blobGetJson<ArchiveMeta>(metaUrl);
+    const dbgL2 = Date.now();
     if (!meta || !Array.isArray(meta.months)) return null;
     const months = [...new Set(meta.months)].sort();
     const urls = months.map((m) => urlOf.get(shardPath(m)));
@@ -395,6 +398,7 @@ async function loadArchiveFast(): Promise<ArchiveItem[] | null> {
         return [] as ArchiveItem[];
       }),
     );
+    console.log("x-list blob timing", JSON.stringify({ list: dbgL1 - dbgL0, meta: dbgL2 - dbgL1, shards: Date.now() - dbgL2, files: blobs.length }));
     return dedupeArchive(chunks);
   } catch {
     return null;
