@@ -891,10 +891,13 @@ export const Route = createFileRoute("/api/x-list")({
         try {
           const paged = wantsPaged(url);
           let archive: ArchiveItem[];
+          let dbgT0 = 0, dbgT1 = 0;
           if (paged) {
             // v183: קריאה מדורגת/מסוננת לא מחכה לרענון מ-X (שנכשל/נתקע לעיתים קרובות על 429 ו-timeout).
             // מגישים מיד מהארכיון ב-Blob, והרענון רץ ברקע ובוויסות.
+            dbgT0 = Date.now();
             archive = await loadArchive(false, true);
+            dbgT1 = Date.now();
             if (!archive.length) {
               const snap = await readSnapshot();
               archive = (Array.isArray(snap) ? snap : []).map((it) => ({
@@ -933,10 +936,13 @@ export const Route = createFileRoute("/api/x-list")({
           const page = items.slice(0, limit);
           const hasMore = items.length > page.length;
           const nextCursor = hasMore && page.length ? cursorOf(page[page.length - 1]) : null;
+          const dbgT2 = Date.now();
           const repaired = await translateArchiveItems(
             page.map((it) => ({ ...it })),
             archive,
           );
+          const dbgT3 = Date.now();
+          if (paged) console.log("x-list timing", JSON.stringify({ load: dbgT1 - dbgT0, filter: dbgT2 - dbgT1, translate: dbgT3 - dbgT2, n: archive.length }));
           return Response.json(
             {
               items: repaired.map(publicItem),
