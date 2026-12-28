@@ -86,9 +86,9 @@ async function blobHead(pathname: string): Promise<string | null> {
   return j.url || null;
 }
 
-type BlobItem = { url: string; pathname: string; uploadedAt: string };
+export type BlobItem = { url: string; pathname: string; uploadedAt: string };
 
-async function blobList(prefix: string): Promise<BlobItem[]> {
+export async function blobList(prefix: string): Promise<BlobItem[]> {
   const out: BlobItem[] = [];
   let cursor = "";
   for (let i = 0; i < 200; i++) {

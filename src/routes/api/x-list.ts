@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { blobConfigured, blobGetJson, blobPutJson } from "@/lib/analytics-blob";
+import { blobConfigured, blobGetJson, blobList, blobPutJson } from "@/lib/analytics-blob";
 
 const LIST =
   "https://syndication.twitter.com/srv/timeline-list/list-id/2077441250601672902?dnt=true&showHeader=false&theme=dark&lang=he";
@@ -370,11 +370,38 @@ async function readShard(month: string): Promise<ArchiveItem[]> {
   return [];
 }
 
-async function loadArchive(force = false): Promise<ArchiveItem[]> {
-  if (!force && archiveMem && Date.now() - archiveMem.at < 15_000) return archiveMem.items;
-  const meta = await readMeta();
-  const months = [...new Set(meta.months)].sort();
-  const chunks = await Promise.all(months.map((m) => readShard(m)));
+/**
+ * v183: קריאה מהירה של הארכיון — list אחד לפי prefix מחזיר את כתובות כל הקבצים,
+ * ואז קוראים את ה-meta ואת כל ה-shards במקביל ישירות לפי URL (בלי head נפרד לכל קובץ).
+ * אם ה-list נכשל או חסר קובץ, נופלים חזרה לקריאה הרגילה.
+ */
+async function loadArchiveFast(): Promise<ArchiveItem[] | null> {
+  if (!blobConfigured()) return null;
+  try {
+    const blobs = await blobList("x-updates-archive/");
+    const urlOf = new Map(blobs.map((b) => [b.pathname, b.url]));
+    const metaUrl = urlOf.get(ARCHIVE_META);
+    if (!metaUrl) return null;
+    const meta = await blobGetJson<ArchiveMeta>(metaUrl);
+    if (!meta || !Array.isArray(meta.months)) return null;
+    const months = [...new Set(meta.months)].sort();
+    const urls = months.map((m) => urlOf.get(shardPath(m)));
+    if (urls.some((u) => !u)) return null;
+    const chunks = await Promise.all(
+      urls.map(async (u) => {
+        const data = await blobGetJson<{ items?: ArchiveItem[] } | ArchiveItem[]>(u as string);
+        if (Array.isArray(data)) return data;
+        if (data && Array.isArray(data.items)) return data.items;
+        return [] as ArchiveItem[];
+      }),
+    );
+    return dedupeArchive(chunks);
+  } catch {
+    return null;
+  }
+}
+
+function dedupeArchive(chunks: ArchiveItem[][]): ArchiveItem[] {
   const byId = new Map<string, ArchiveItem>();
   for (const chunk of chunks) {
     for (const it of chunk) {
@@ -383,7 +410,22 @@ async function loadArchive(force = false): Promise<ArchiveItem[]> {
       if (!prev || (it.src || "").length >= (prev.src || "").length) byId.set(it.id, it);
     }
   }
-  const items = sortNewest([...byId.values()]);
+  return sortNewest([...byId.values()]);
+}
+
+async function loadArchive(force = false, fast = false): Promise<ArchiveItem[]> {
+  if (!force && archiveMem && Date.now() - archiveMem.at < 15_000) return archiveMem.items;
+  if (fast) {
+    const quick = await loadArchiveFast();
+    if (quick) {
+      archiveMem = { at: Date.now(), items: quick };
+      return quick;
+    }
+  }
+  const meta = await readMeta();
+  const months = [...new Set(meta.months)].sort();
+  const chunks = await Promise.all(months.map((m) => readShard(m)));
+  const items = dedupeArchive(chunks);
   archiveMem = { at: Date.now(), items };
   return items;
 }
@@ -852,7 +894,7 @@ export const Route = createFileRoute("/api/x-list")({
           if (paged) {
             // v183: קריאה מדורגת/מסוננת לא מחכה לרענון מ-X (שנכשל/נתקע לעיתים קרובות על 429 ו-timeout).
             // מגישים מיד מהארכיון ב-Blob, והרענון רץ ברקע ובוויסות.
-            archive = await loadArchive();
+            archive = await loadArchive(false, true);
             if (!archive.length) {
               const snap = await readSnapshot();
               archive = (Array.isArray(snap) ? snap : []).map((it) => ({
