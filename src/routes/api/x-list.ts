@@ -93,7 +93,7 @@ export const Route = createFileRoute("/api/x-list")({
         }
         if (items.length) {
           cache = { at: now, items };
-          void writeSnapshot(items);
+          await writeSnapshot(items);
           return Response.json(items, { headers });
         }
         if (cache?.items?.length) return Response.json(cache.items, { headers });
