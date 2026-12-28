@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { blobConfigured, blobGetJson, blobPutJson } from "@/lib/analytics-blob";
 
 const LIST = "https://syndication.twitter.com/srv/timeline-list/list-id/2077441250601672902?dnt=true&showHeader=false&theme=dark&lang=he";
 type Item = { id: string; name: string; handle: string; avatar: string; text: string; photo: string; time: number; href: string };
@@ -9,7 +10,39 @@ function cleanText(tw: Record<string, unknown>) {
   const ents = (tw.entities || {}) as { media?: { url?: string }[]; urls?: { url?: string; expanded_url?: string }[] };
   const drop = new Set((ents.media || []).map((m) => m.url).filter(Boolean) as string[]);
   for (const u of ents.urls || []) if (u.url && drop.has(u.url)) text = text.split(u.url).join("");
-  return text.replace(/\s+/g, " ").trim();
+  return decodeEntities(text).replace(/\s+/g, " ").trim();
+}
+
+function decodeEntities(s: string) {
+  return s
+    .replace(/&gt;/g, ">")
+    .replace(/&lt;/g, "<")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&amp;/g, "&");
+}
+
+const SNAPSHOT = "analytics/x-list.json";
+
+/** גיבוי אחרון שנשמר ב-Blob, כדי שגם מופע שרת חדש יחזיר עדכונים אמיתיים כש-X לא זמין. */
+async function readSnapshot(): Promise<Item[]> {
+  if (!blobConfigured()) return [];
+  try {
+    const items = await blobGetJson<Item[]>(SNAPSHOT);
+    return Array.isArray(items) ? items : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeSnapshot(items: Item[]) {
+  if (!blobConfigured()) return;
+  try {
+    await blobPutJson(SNAPSHOT, items);
+  } catch {
+    /* לא קריטי */
+  }
 }
 
 async function pull(): Promise<Item[]> {
@@ -51,13 +84,22 @@ export const Route = createFileRoute("/api/x-list")({
         const headers = { "cache-control": "public, max-age=20, stale-while-revalidate=90" };
         const now = Date.now();
         if (cache && now - cache.at < 40_000) return Response.json(cache.items, { headers });
+        // v179: אף פעם לא 502. אם X נכשל — מחזירים את המטמון או את הגיבוי האחרון מ-Blob, ואם אין — מערך ריק עם 200.
+        let items: Item[] = [];
         try {
-          const items = await pull();
-          if (items.length) cache = { at: now, items };
-          return Response.json(items.length ? items : cache?.items || [], { headers });
+          items = await pull();
         } catch {
-          return Response.json(cache?.items || [], { headers, status: cache ? 200 : 502 });
+          items = [];
         }
+        if (items.length) {
+          cache = { at: now, items };
+          void writeSnapshot(items);
+          return Response.json(items, { headers });
+        }
+        if (cache?.items?.length) return Response.json(cache.items, { headers });
+        const snap = await readSnapshot();
+        if (snap.length) cache = { at: now - 20_000, items: snap };
+        return Response.json(snap, { headers });
       },
     },
   },

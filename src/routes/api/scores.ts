@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { corsHeaders } from "@/lib/api-cors";
 
 const HOST = "webws.365scores.com";
 
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/api/scores")({
           headers: {
             "content-type": res.headers.get("content-type") || "application/json",
             "cache-control": "public, max-age=15, s-maxage=20, stale-while-revalidate=60",
+            ...corsHeaders(request, "GET, OPTIONS"),
           },
         });
       },

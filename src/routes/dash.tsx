@@ -3,95 +3,26 @@ import { createServerFn } from "@tanstack/react-start";
 import { loadDashboard } from "@/lib/analytics";
 import { useEffect, useState } from "react";
 
-const DASH_KEY = "bb-live-k7";
 type Stats = Awaited<ReturnType<typeof loadDashboard>>;
 
 const getDash = createServerFn({ method: "GET" })
   .validator((d: unknown) => ({ k: String((d as { k?: string })?.k || "") }))
   .handler(async ({ data }) => {
-    if (data.k !== DASH_KEY) return { ok: false as const, stats: null };
-    const stats = await loadDashboard();
-    if (process.env.DATABASE_URL) return { ok: true as const, stats };
-    const live = await fetchLiveStats();
-    return { ok: true as const, stats: live || stats };
+    // v179: המפתח נקרא רק בשרת ממשתנה הסביבה, ולא נשלח לדפדפן.
+    const expected = (process.env.DASH_KEY || "").trim();
+    if (!expected || !data.k || data.k !== expected) return { ok: false as const, stats: null };
+    try {
+      const stats = await loadDashboard();
+      return { ok: true as const, stats };
+    } catch (err) {
+      console.error("[dash] load failed:", err instanceof Error ? err.message : String(err));
+      return { ok: true as const, stats: await loadDashboardFallback() };
+    }
   });
 
-async function fetchLiveStats(): Promise<Stats | null> {
-  try {
-    const res = await fetch("https://sportbblive.com/dash?k=" + DASH_KEY, {
-      headers: { "user-agent": "sportbb-dash" },
-    });
-    if (!res.ok) return null;
-    const html = await res.text();
-    const k = html.match(
-      /pages_all:(\d+),sessions_all:(\d+),visitors_all:(\d+),seconds_all:(\d+),pages_day:(\d+),sessions_day:(\d+),visitors_day:(\d+),seconds_day:(\d+),pages_week:(\d+),sessions_week:(\d+),visitors_week:(\d+),seconds_week:(\d+)/,
-    );
-    if (!k) return null;
-    const n = (i: number) => Number(k[i]);
-    const days = [...html.matchAll(/\{day:"(\d{4}-\d{2}-\d{2})",sessions:(\d+),pages:(\d+),seconds:(\d+)\}/g)].map((m) => ({
-      day: m[1],
-      sessions: Number(m[2]),
-      pages: Number(m[3]),
-      seconds: Number(m[4]),
-    }));
-    const pages = [...html.matchAll(/\{path:"([^"]*)",views:(\d+),people:(\d+),name:"([^"]*)"\}/g)].map((m) => ({
-      path: m[1],
-      views: Number(m[2]),
-      people: Number(m[3]),
-      name: m[4] === "updates" ? "עדכונים" : m[4],
-    }));
-    const devices = [...html.matchAll(/\{device:"([^"]*)",sessions:(\d+),seconds:(\d+)\}/g)].map((m) => ({
-      device: m[1],
-      sessions: Number(m[2]),
-      seconds: Number(m[3]),
-    }));
-    const refs = [...html.matchAll(/\{ref:"([^"]*)",sessions:(\d+)\}/g)].map((m) => ({
-      ref: m[1],
-      sessions: Number(m[2]),
-    }));
-    const recent = [...html.matchAll(/\{ts:"([^"]*)",kind:"([^"]*)",path:"([^"]*)",label:"([^"]*)",device:"([^"]*)",dur:(\d+),name:"([^"]*)"\}/g)].map((m) => ({
-      ts: m[1],
-      kind: m[2],
-      path: m[3],
-      label: m[4],
-      device: m[5],
-      dur: Number(m[6]),
-      name: m[7] === "updates" ? "עדכונים" : m[7],
-    }));
-    const pwa = html.match(/pwa:(\d+),sessTotal:(\d+)/);
-    return {
-      kpis: {
-        pages_all: n(1),
-        sessions_all: n(2),
-        visitors_all: n(3),
-        seconds_all: n(4),
-        pages_day: n(5),
-        sessions_day: n(6),
-        visitors_day: n(7),
-        seconds_day: n(8),
-        pages_week: n(9),
-        sessions_week: n(10),
-        visitors_week: n(11),
-        seconds_week: n(12),
-      },
-      avgDur: 0,
-      pwa: pwa ? Number(pwa[1]) : 0,
-      sessTotal: pwa ? Number(pwa[2]) : n(2),
-      days,
-      hours: [...html.matchAll(/\{hour:"(\d{2}:\d{2})",sessions:(\d+)\}/g)].map((m) => ({
-        hour: m[1],
-        sessions: Number(m[2]),
-      })),
-      pages,
-      matches: [],
-      devices,
-      refs,
-      shares: [],
-      recent,
-    };
-  } catch {
-    return null;
-  }
+async function loadDashboardFallback() {
+  const { dashboardFromEvents } = await import("@/lib/analytics");
+  return dashboardFromEvents([]);
 }
 
 export const Route = createFileRoute("/dash")({
@@ -147,7 +78,7 @@ function DashPage() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!search.k || search.k !== DASH_KEY) return;
+    if (!search.k) return;
     let stop = false;
     const pull = async () => {
       if (document.hidden) return;
@@ -233,7 +164,7 @@ function DashPage() {
             type="button"
             className="link-btn"
             onClick={() => {
-              const url = "https://sportbblive.com/dash?k=" + DASH_KEY;
+              const url = window.location.href;
               navigator.clipboard?.writeText(url);
               setCopied(true);
               setTimeout(() => setCopied(false), 1600);
