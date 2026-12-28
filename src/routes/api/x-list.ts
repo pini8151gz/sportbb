@@ -378,28 +378,21 @@ async function readShard(month: string): Promise<ArchiveItem[]> {
 async function loadArchiveFast(): Promise<ArchiveItem[] | null> {
   if (!blobConfigured()) return null;
   try {
-    const dbgL0 = Date.now();
+    // list אחד נותן את כתובות כל קבצי הארכיון; קוראים את כל ה-shards במקביל ישירות לפי URL,
+    // בלי לקרוא את ה-meta ובלי head נפרד לכל קובץ.
     const blobs = await blobList("x-updates-archive/");
-    const dbgL1 = Date.now();
-    const urlOf = new Map(blobs.map((b) => [b.pathname, b.url]));
-    const metaUrl = urlOf.get(ARCHIVE_META);
-    if (!metaUrl) return null;
-    const meta = await blobGetJson<ArchiveMeta>(metaUrl);
-    const dbgL2 = Date.now();
-    if (!meta || !Array.isArray(meta.months)) return null;
-    const months = [...new Set(meta.months)].sort();
-    const urls = months.map((m) => urlOf.get(shardPath(m)));
-    if (urls.some((u) => !u)) return null;
+    const shards = blobs.filter((b) => b.pathname !== ARCHIVE_META && /x-updates-archive\/\d{4}-\d{2}\.json$/.test(b.pathname));
+    if (!shards.length) return null;
     const chunks = await Promise.all(
-      urls.map(async (u) => {
-        const data = await blobGetJson<{ items?: ArchiveItem[] } | ArchiveItem[]>(u as string);
+      shards.map(async (b) => {
+        const data = await blobGetJson<{ items?: ArchiveItem[] } | ArchiveItem[]>(b.url);
         if (Array.isArray(data)) return data;
         if (data && Array.isArray(data.items)) return data.items;
         return [] as ArchiveItem[];
       }),
     );
-    console.log("x-list blob timing", JSON.stringify({ list: dbgL1 - dbgL0, meta: dbgL2 - dbgL1, shards: Date.now() - dbgL2, files: blobs.length }));
-    return dedupeArchive(chunks);
+    const items = dedupeArchive(chunks);
+    return items.length ? items : null;
   } catch {
     return null;
   }
@@ -895,13 +888,10 @@ export const Route = createFileRoute("/api/x-list")({
         try {
           const paged = wantsPaged(url);
           let archive: ArchiveItem[];
-          let dbgT0 = 0, dbgT1 = 0;
           if (paged) {
             // v183: קריאה מדורגת/מסוננת לא מחכה לרענון מ-X (שנכשל/נתקע לעיתים קרובות על 429 ו-timeout).
             // מגישים מיד מהארכיון ב-Blob, והרענון רץ ברקע ובוויסות.
-            dbgT0 = Date.now();
             archive = await loadArchive(false, true);
-            dbgT1 = Date.now();
             if (!archive.length) {
               const snap = await readSnapshot();
               archive = (Array.isArray(snap) ? snap : []).map((it) => ({
@@ -940,13 +930,10 @@ export const Route = createFileRoute("/api/x-list")({
           const page = items.slice(0, limit);
           const hasMore = items.length > page.length;
           const nextCursor = hasMore && page.length ? cursorOf(page[page.length - 1]) : null;
-          const dbgT2 = Date.now();
           const repaired = await translateArchiveItems(
             page.map((it) => ({ ...it })),
             archive,
           );
-          const dbgT3 = Date.now();
-          if (paged) console.log("x-list timing", JSON.stringify({ load: dbgT1 - dbgT0, filter: dbgT2 - dbgT1, translate: dbgT3 - dbgT2, n: archive.length }));
           return Response.json(
             {
               items: repaired.map(publicItem),
