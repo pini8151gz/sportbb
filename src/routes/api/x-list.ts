@@ -802,6 +802,39 @@ function cursorOf(it: ArchiveItem): string {
   return String(it.time || 0) + "_" + it.id;
 }
 
+let lastRefreshStartedAt = 0;
+const BACKGROUND_REFRESH_EVERY_MS = 45_000;
+
+function keepAlive(request: Request, task: Promise<unknown>): void {
+  const req = request as Request & {
+    waitUntil?: (p: Promise<unknown>) => void;
+    runtime?: { vercel?: { context?: { waitUntil?: (p: Promise<unknown>) => void } } };
+  };
+  try {
+    if (typeof req.waitUntil === "function") {
+      req.waitUntil(task);
+      return;
+    }
+    const ctx = req.runtime?.vercel?.context;
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(task);
+  } catch {
+    /* אם אין waitUntil הרענון עדיין רץ כל עוד המופע חי */
+  }
+}
+
+function scheduleArchiveRefresh(request: Request): void {
+  if (refreshInflight) return;
+  if (Date.now() - lastRefreshStartedAt < BACKGROUND_REFRESH_EVERY_MS) return;
+  lastRefreshStartedAt = Date.now();
+  const task = refreshArchive().then(
+    () => undefined,
+    (err) => {
+      console.error("x-list background refresh failed", err instanceof Error ? err.message : "err");
+    },
+  );
+  keepAlive(request, task);
+}
+
 function wantsPaged(url: URL): boolean {
   const p = url.searchParams;
   return ["limit", "before", "from", "to", "paged"].some((k) => p.has(k));
@@ -815,8 +848,24 @@ export const Route = createFileRoute("/api/x-list")({
         const url = new URL(request.url);
         try {
           const paged = wantsPaged(url);
-          const fresh = cache && Date.now() - cache.at < 40_000 && archiveMem && Date.now() - archiveMem.at < 40_000;
-          const archive = fresh && archiveMem ? archiveMem.items : await refreshArchive();
+          let archive: ArchiveItem[];
+          if (paged) {
+            // v183: קריאה מדורגת/מסוננת לא מחכה לרענון מ-X (שנכשל/נתקע לעיתים קרובות על 429 ו-timeout).
+            // מגישים מיד מהארכיון ב-Blob, והרענון רץ ברקע ובוויסות.
+            archive = await loadArchive();
+            if (!archive.length) {
+              const snap = await readSnapshot();
+              archive = (Array.isArray(snap) ? snap : []).map((it) => ({
+                ...it,
+                src: sanitizeText(it.text || ""),
+                text: it.text,
+              }));
+            }
+            scheduleArchiveRefresh(request);
+          } else {
+            const fresh = cache && Date.now() - cache.at < 40_000 && archiveMem && Date.now() - archiveMem.at < 40_000;
+            archive = fresh && archiveMem ? archiveMem.items : await refreshArchive();
+          }
 
           if (!paged) {
             if (cache?.items?.length && Date.now() - cache.at < 40_000) return Response.json(cache.items, { headers });

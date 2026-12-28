@@ -1,5 +1,5 @@
 /* ספורט BB — cache-first לתמונות ו-CSS ממוספר, network-first לדף, JS ו-API */
-const CACHE='sportbb-v40';
+const CACHE='sportbb-v41';
 const SHELL=['./manifest.json','./icon-192.png','./favicon-32.png','./sport.css?v=131'];
 const STATIC_RE=/\.(?:png|jpg|jpeg|webp|svg|woff2?)$/i;
 function isCacheableStatic(url){
