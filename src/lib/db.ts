@@ -229,10 +229,13 @@ export function ensureDbReady(): Promise<void> {
 const globalBoot = globalThis as typeof globalThis & {
   __pgBootstrapPromise__?: Promise<void>;
 };
-if (typeof window === "undefined" && dbSource === "pglite") {
+// v192: ב-Vercel קובצי PGLite לא נארזים, והאתחול המוקדם נכשל ב-ENOENT. הדחייה הלא-מטופלת הרגה כל מופע
+// בסוף הבקשה (exit 128) ומחקה את כל המטמון שבזיכרון. שם לא מאתחלים מראש; קריאה אמיתית ל-getSql עדיין מנסה ונכשלת כרגיל.
+export const skipEagerDbBoot =
+  typeof process !== "undefined" && Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+if (typeof window === "undefined" && dbSource === "pglite" && !skipEagerDbBoot) {
   globalBoot.__pgBootstrapPromise__ ??= ensureDbReady().catch((err) => {
     globalBoot.__pgBootstrapPromise__ = undefined;
     console.error("[db] PGLite bootstrap failed:", err);
-    throw err;
   });
 }

@@ -141,6 +141,8 @@ export async function blobPutJson(pathname: string, data: unknown): Promise<void
 }
 
 const knownUrls = new Map<string, string>();
+// v192: קריאה תקועה מ-Blob לא תעכב את הבקשה בלי הגבלה.
+const READ_TIMEOUT_MS = 8000;
 
 export async function blobGetJson<T>(urlOrPath: string): Promise<T | null> {
   if (blobSuspended()) return null;
@@ -155,7 +157,7 @@ export async function blobGetJson<T>(urlOrPath: string): Promise<T | null> {
   }
   const u = new URL(url);
   u.searchParams.set("cache", "0");
-  const res = await fetch(u, { headers: { authorization: "Bearer " + token() } });
+  const res = await fetch(u, { headers: { authorization: "Bearer " + token() }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
   noteBlobStatus(res.status);
   if (!res.ok) return null;
   try {
@@ -169,6 +171,7 @@ async function blobHead(pathname: string): Promise<string | null> {
   if (blobSuspended()) return null;
   const res = await fetch(API + "?" + new URLSearchParams({ url: pathname }).toString(), {
     headers: authHeaders(),
+    signal: AbortSignal.timeout(READ_TIMEOUT_MS),
   });
   noteBlobStatus(res.status);
   if (!res.ok) return null;
@@ -185,7 +188,7 @@ export async function blobList(prefix: string): Promise<BlobItem[]> {
   for (let i = 0; i < 200; i++) {
     const q = new URLSearchParams({ prefix, limit: "1000" });
     if (cursor) q.set("cursor", cursor);
-    const res = await fetch(API + "?" + q.toString(), { headers: authHeaders() });
+    const res = await fetch(API + "?" + q.toString(), { headers: authHeaders(), signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     if (!res.ok) throw new Error("blob list " + res.status);
     const j = (await res.json()) as { blobs?: BlobItem[]; cursor?: string; hasMore?: boolean };
     out.push(...(j.blobs || []));

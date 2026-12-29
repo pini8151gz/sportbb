@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { bindSharedCache, sharedCacheAvailable, sharedDel, sharedGet, sharedSet, vercelWaitUntil } from "@/lib/shared-cache";
 import { blobConfigured, blobGetJson, blobList, blobPutJsonThrottled, blobSuspended } from "@/lib/analytics-blob";
 
 const LIST =
@@ -23,6 +24,13 @@ type ArchiveItem = Item & {
   src: string;
   full?: boolean;
   checkedAt?: number;
+  // v192: מצב בפיד החי
+  sourceId?: string;
+  suspect?: boolean;
+  tries?: number;
+  tryAt?: number;
+  neutral?: boolean;
+  fix?: string;
 };
 type HeCacheEntry = { he: string; src: string; ts: number };
 type HeCache = Record<string, HeCacheEntry>;
@@ -45,6 +53,11 @@ const GEMINI_SYSTEM_INSTRUCTION = [
   "- Use accurate masculine/feminine Hebrew grammar for players, coaches, and clubs (e.g. male coaches/players take masculine verbs).",
   "- Keep every fact, score, number, player name, and club name 100% accurate. Never invent or omit facts.",
   "- Keep relevant emojis naturally placed.",
+  // v192: ב-v191 נמצאו תרגומים עם אותיות ערביות בתוך מילים עבריות וביטויים שנשארו בשפת המקור.
+  "- Write ONLY in Hebrew script. Never use Arabic, Cyrillic or any other non-Hebrew alphabet.",
+  "- Translate every phrase and sentence, including nicknames, geographic regions and all-caps headlines. Leave no foreign sentences or phrases untranslated.",
+  "- Transliterate player, coach and club names into Hebrew. Only @mentions, usernames and well-known acronyms (NBA, UEFA, VAR) may stay in Latin letters, and never attach a Hebrew letter directly to Latin text.",
+  "- Return a Hebrew translation for EVERY id in the input; do not skip any.",
   "- Do not add prefixes, notes, or explanations.",
   "- Return ONLY a valid JSON object mapping each exact input tweet id to its Hebrew translation string.",
 ].join("\n");
@@ -180,58 +193,173 @@ async function writeFullCache(map: FullCache): Promise<void> {
   }
 }
 
-async function callGeminiBatch(payload: Record<string, string>): Promise<Record<string, string> | null> {
+// v192: מודל שהחזיר 429 נח זמן מה, וכשכל המודלים נכשלו יש השהיה מדורגת. תקרה שעתית למופע מגינה על המכסה החינמית.
+const modelRestUntil = new Map<string, number>();
+let geminiDownUntil = 0;
+let geminiFailStreak = 0;
+let geminiCalls: number[] = [];
+let lastTimedOut = false;
+let smallBatchesUntil = 0;
+const splitOnTimeout = (p: Record<string, string>) => Object.keys(p).length > 5;
+const GEMINI_MAX_CALLS_PER_HOUR = 150;
+function geminiReady(): boolean {
+  const now = Date.now();
+  if (!process.env.GEMINI_API_KEY?.trim() || now < geminiDownUntil) return false;
+  geminiCalls = geminiCalls.filter((t) => now - t < 3600_000);
+  return geminiCalls.length < GEMINI_MAX_CALLS_PER_HOUR;
+}
+
+async function callGeminiBatch(payload: Record<string, string>, repair = false): Promise<Record<string, string> | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) return null;
+  if (!apiKey || !geminiReady()) return null;
   const body = JSON.stringify({
-    system_instruction: { parts: [{ text: GEMINI_SYSTEM_INSTRUCTION }] },
+    system_instruction: {
+      parts: [{ text: GEMINI_SYSTEM_INSTRUCTION + (repair ? "\n- These items failed the checks above on a previous attempt. Be strict: pure Hebrew letters, everything translated." : "") }],
+    },
     contents: [{ parts: [{ text: JSON.stringify(payload) }] }],
     generationConfig: {
       responseMimeType: "application/json",
-      temperature: 0.3,
+      temperature: repair ? 0.5 : 0.3,
     },
   });
 
-  for (const model of GEMINI_MODELS) {
+  let timedOut = false;
+  lastTimedOut = false;
+  const models: string[] = repair ? [...GEMINI_MODELS].reverse() : [...GEMINI_MODELS];
+  for (const model of models) {
+    if (Date.now() < (modelRestUntil.get(model) || 0)) continue;
     const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(apiKey);
+    geminiCalls.push(Date.now());
     try {
       const res = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body,
-        signal: AbortSignal.timeout(9000),
+        signal: AbortSignal.timeout(Object.keys(payload).length > 10 || Object.keys(payload).length <= 5 ? 15000 : 10000),
       });
       if (!res.ok) {
+        if (res.status === 429) modelRestUntil.set(model, Date.now() + 60_000);
         if (res.status === 429 || res.status === 503 || res.status === 404 || res.status >= 500) {
           continue;
         }
-        return null;
+        break;
       }
       const data = (await res.json()) as {
-        candidates?: { content?: { parts?: { text?: string }[] } }[];
+        candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
       };
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const rawText = (data?.candidates?.[0]?.content?.parts || [])
+        .filter((p) => !p.thought)
+        .map((p) => p.text || "")
+        .join("");
       if (!rawText) continue;
-      const cleanedJson = rawText.replace(/^\s*\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`\s*$/, "").trim();
+      const cleanedJson = rawText.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
       const parsed = JSON.parse(cleanedJson) as unknown;
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         const out: Record<string, string> = {};
         for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-          if (typeof v === "string") {
+          if (typeof v === "string" && k in payload) {
             const clean = sanitizeText(v);
             if (clean) out[k] = clean;
           }
         }
-        if (Object.keys(out).length > 0) return out;
+        geminiFailStreak = 0;
+        geminiDownUntil = 0;
+        return out;
       }
-    } catch {
+    } catch (err) {
+      const name = (err as { name?: string })?.name;
+      if (name === "TimeoutError" || name === "AbortError") {
+        timedOut = true;
+        if (!repair && splitOnTimeout(payload)) break;
+      }
       continue;
     }
   }
+  lastTimedOut = timedOut;
+  if (timedOut && !repair && splitOnTimeout(payload)) return null;
+  // כשלים מקבילים של אותה קבוצה נספרים פעם אחת.
+  if (Date.now() < geminiDownUntil) return null;
+  geminiFailStreak++;
+  geminiDownUntil = Date.now() + Math.min(10 * 60_000, 30_000 * 2 ** (geminiFailStreak - 1));
+  console.error("x-list gemini unavailable, backoff #" + geminiFailStreak);
   return null;
 }
 
-async function translateItems(rawItems: Item[]): Promise<Item[]> {
+const hasHebrew = (s: string) => /[\u05D0-\u05EA]/.test(s || "");
+
+/** v192: תרגום פגום — כתב זר, אות שימוש צמודה למילה לועזית, או רצף של 3+ מילים לועזיות באותיות קטנות. */
+function flawedTranslation(he: string, src: string): boolean {
+  const foreign = /[\u0370-\u058F\u0600-\u1FFF\u3040-\uD7AF]/.test(he) && !/[\u0370-\u058F\u0600-\u1FFF\u3040-\uD7AF]/.test(src);
+  if (foreign) return true;
+  const bare = he.replace(/[@#][\w\u0590-\u05FF]+/g, " ").replace(/\S*_\S*/g, " ");
+  if (/(?:^|[\s"'(])[\u05D0-\u05EA]{1,3}[a-z\u00DF-\u00FF]{3,}/.test(bare)) return true;
+  return /(?:^|[\s"'(])[a-z\u00DF-\u00FF]{2,}(?:\s+[a-z\u00DF-\u00FF]{2,}){2,}/.test(bare);
+}
+
+/** שם/מילה קצרה ש-Gemini השאיר כמו שהיא (למשל "ManCity!"). */
+function isNeutral(src: string): boolean {
+  const bare = src.replace(/[@#]\S+/g, "").trim();
+  return bare.length <= 24 && bare.split(/\s+/).filter(Boolean).length <= 2;
+}
+
+const heInflight = new Map<string, Promise<void>>();
+const heFlawed = new Set<string>();
+const neutralIds = new Set<string>();
+const GEMINI_BATCH = 10;
+const GEMINI_PARALLEL = 3;
+
+/** מתרגם במנות מקבילות ושומר ב-heMemCache. כל פריט מתורגם פעם אחת בכל רגע. */
+async function fillTranslations(items: { id: string; text: string }[], deferRepair = false, maxBatch = GEMINI_BATCH): Promise<void> {
+  const busy = items.map((it) => heInflight.get(it.id)).filter((p): p is Promise<void> => Boolean(p));
+  const todo = items.filter((it) => !heInflight.has(it.id));
+  if (Date.now() < smallBatchesUntil) maxBatch = 5;
+  const size = todo.length > maxBatch ? Math.ceil(todo.length / Math.ceil(todo.length / maxBatch)) : maxBatch;
+  const batches: { id: string; text: string }[][] = [];
+  for (let i = 0; i < todo.length; i += size) batches.push(todo.slice(i, i + size));
+  const run = (async () => {
+    const flawed: { id: string; text: string }[] = [];
+    const worker = async () => {
+      while (batches.length && geminiReady()) {
+        const batch = batches.shift()!;
+        const part = await callGeminiBatch(Object.fromEntries(batch.map((it) => [it.id, it.text])));
+        if (!part && lastTimedOut && batch.length > 5) {
+          // מנה איטית מדי: ממשיכים במנות קטנות יותר.
+          smallBatchesUntil = Date.now() + 15 * 60_000;
+          for (const b of batches.splice(0).concat([batch])) for (let i = 0; i < b.length; i += 5) batches.push(b.slice(i, i + 5));
+          continue;
+        }
+        if (!part) continue;
+        for (const it of batch) {
+          const he = part[it.id];
+          if (he && hasHebrew(he)) {
+            (heMemCache ??= {})[it.id] = { he, src: it.text, ts: Date.now() };
+            if (flawedTranslation(he, it.text)) flawed.push(it);
+          } else if (isNeutral(it.text) && (he || Object.keys(part).length)) neutralIds.add(it.id);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(GEMINI_PARALLEL, batches.length) }, worker));
+    // ניסיון תיקון אחד בלבד; אם לא השתפר, נשאר הראשון.
+    if (deferRepair) for (const it of flawed) heFlawed.add(it.id);
+    else if (flawed.length && geminiReady()) {
+      const again = flawed.slice(0, GEMINI_BATCH);
+      const fixed = await callGeminiBatch(Object.fromEntries(again.map((it) => [it.id, it.text])), true);
+      for (const it of again) {
+        const he = fixed?.[it.id];
+        if (he && hasHebrew(he) && !flawedTranslation(he, it.text)) (heMemCache ??= {})[it.id] = { he, src: it.text, ts: Date.now() };
+      }
+    }
+  })().catch(() => undefined);
+  const mine = run.finally(() => {
+    for (const it of todo) heInflight.delete(it.id);
+  });
+  for (const it of todo) heInflight.set(it.id, mine);
+  await Promise.all([mine, ...busy]);
+}
+
+// v192: קריאה חוזרת של מטמון התרגום מ-Blob לכל היותר פעם ב-5 דקות.
+let heBlobReadAt = 0;
+async function translateItems(rawItems: Item[], live = false): Promise<Item[]> {
   if (!rawItems.length) return rawItems;
 
   const cleanedItems = rawItems.map((it) => ({
@@ -241,10 +369,7 @@ async function translateItems(rawItems: Item[]): Promise<Item[]> {
 
   const needCheck = cleanedItems.filter((it) => it.id && it.text && !isPrimarilyHebrew(it.text));
   if (!needCheck.length) return cleanedItems;
-
-  if (!heMemCache) {
-    heMemCache = await readHeCacheFromBlob();
-  }
+  heMemCache ??= {};
 
   const isHit = (it: Item, map: HeCache) => {
     const entry = map[it.id];
@@ -253,37 +378,18 @@ async function translateItems(rawItems: Item[]): Promise<Item[]> {
 
   let missing = needCheck.filter((it) => !isHit(it, heMemCache!));
 
-  if (missing.length && blobConfigured()) {
+  if (missing.length && !live && blobConfigured() && Date.now() - heBlobReadAt > ARCHIVE_MEM_TTL_MS) {
+    heBlobReadAt = Date.now();
     const freshBlob = await readHeCacheFromBlob();
-    if (Object.keys(freshBlob).length) {
-      heMemCache = trimHeCache({ ...heMemCache, ...freshBlob });
-      missing = needCheck.filter((it) => !isHit(it, heMemCache!));
-    }
+    heMemCache = trimHeCache({ ...freshBlob, ...heMemCache });
+    missing = needCheck.filter((it) => !isHit(it, heMemCache!));
   }
 
   if (missing.length) {
-    const translated: Record<string, string> = {};
-    for (let i = 0; i < missing.length; i += 12) {
-      const chunk = missing.slice(i, i + 12);
-      const batchPayload: Record<string, string> = {};
-      for (const it of chunk) batchPayload[it.id] = it.text;
-      const part = await callGeminiBatch(batchPayload);
-      if (part) Object.assign(translated, part);
-    }
-    if (Object.keys(translated).length) {
-      const now = Date.now();
-      let added = 0;
-      for (const it of missing) {
-        const he = translated[it.id];
-        if (he && /[\u0590-\u05FF]/.test(he)) {
-          heMemCache[it.id] = { he, src: it.text, ts: now };
-          added++;
-        }
-      }
-      if (added > 0) {
-        heMemCache = trimHeCache(heMemCache);
-        await writeHeCacheToBlob(heMemCache);
-      }
+    await fillTranslations(missing);
+    if (!live && missing.some((it) => isHit(it, heMemCache!))) {
+      heMemCache = trimHeCache(heMemCache!);
+      await writeHeCacheToBlob(heMemCache);
     }
   }
 
@@ -576,7 +682,7 @@ async function fetchTimelineHtml(): Promise<string> {
   };
   let status = 0;
   try {
-    const res = await fetch(LIST, { headers, signal: AbortSignal.timeout(8000) });
+    const res = await fetch(LIST, { headers, signal: AbortSignal.timeout(6000) });
     status = res.status;
     if (res.ok) {
       const html = await res.text();
@@ -587,7 +693,7 @@ async function fetchTimelineHtml(): Promise<string> {
   }
   try {
     // v191: ניסיון ישיר נוסף לפני הפרוקסי (allorigins נכשל כרגע עם 500).
-    const again = await fetch(LIST, { headers, signal: AbortSignal.timeout(8000) });
+    const again = await fetch(LIST, { headers, signal: AbortSignal.timeout(6000) });
     if (again.ok) {
       const html = await again.text();
       if (html.includes("__NEXT_DATA__")) return html;
@@ -598,7 +704,7 @@ async function fetchTimelineHtml(): Promise<string> {
   }
   // גיבוי כשסינדיקציית X מחזירה 429 מכתובת השרת
   const proxy = "https://api.allorigins.win/raw?url=" + encodeURIComponent(LIST);
-  const res2 = await fetch(proxy, { headers, signal: AbortSignal.timeout(16000) });
+  const res2 = await fetch(proxy, { headers, signal: AbortSignal.timeout(7000) });
   if (!res2.ok) throw new Error("x status " + status + "/" + res2.status);
   const html2 = await res2.text();
   if (!html2.includes("__NEXT_DATA__")) throw new Error("x status " + status + "/proxy-empty");
@@ -648,11 +754,11 @@ async function pull(): Promise<Pulled[]> {
   return out;
 }
 
-async function fetchFxFullText(sourceId: string): Promise<string | null> {
+async function fetchFxFullText(sourceId: string, ms = 4500): Promise<string | null> {
   try {
     const res = await fetch("https://api.fxtwitter.com/status/" + encodeURIComponent(sourceId), {
       headers: { "user-agent": "Mozilla/5.0", accept: "application/json" },
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(ms),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { tweet?: { text?: string } };
@@ -994,6 +1100,8 @@ function keepAlive(request: Request, task: Promise<unknown>): void {
     waitUntil?: (p: Promise<unknown>) => void;
     runtime?: { vercel?: { context?: { waitUntil?: (p: Promise<unknown>) => void } } };
   };
+  // v192: waitUntil מהקשר של Vercel (req.waitUntil לא תמיד מגיע עד handler של הנתיב).
+  if (vercelWaitUntil(task)) return;
   try {
     if (typeof req.waitUntil === "function") {
       req.waitUntil(task);
@@ -1021,50 +1129,349 @@ function scheduleArchiveRefresh(request: Request): void {
 
 /*
  * v191: גיבוי כשהארכיון ב-Blob לא זמין (החנות נחסמה ב-29.12.2026) או ריק.
- * מושכים את הרשימה החיה מ-X, משלימים טקסט מלא ומתרגמים (מטמון התרגום בזיכרון המופע; אם Gemini לא זמין מוצג המקור),
- * ושומרים בזיכרון. כשל משיכה לא מוחק רשימה קודמת, וניסיון חוזר מווסת.
+ * v192: הפיד החי נשמר בזיכרון המופע וב-Vercel Runtime Cache המשותף, כך שכל פריט מתורגם פעם אחת.
+ * בלי מטמון בכלל מתרגמים קודם רק את ראש הפיד ומחזירים אותו, והשאר נבנה ברקע.
+ * כשיש פיד קודם מגישים אותו מיד ומרעננים ברקע.
  */
-let liveMem: { at: number; items: ArchiveItem[] } | null = null;
-let liveInflight: Promise<ArchiveItem[]> | null = null;
-let liveLastAttemptAt = 0;
-const LIVE_FRESH_MS = 60_000;
-const LIVE_RETRY_MS = 20_000;
-
-async function liveFallbackList(): Promise<ArchiveItem[]> {
-  if (liveMem && Date.now() - liveMem.at < LIVE_FRESH_MS) return liveMem.items;
-  if (liveInflight) return liveInflight;
-  if (Date.now() - liveLastAttemptAt < LIVE_RETRY_MS) return liveMem?.items || [];
-  liveLastAttemptAt = Date.now();
-  liveInflight = (async () => {
-    let pulled: Pulled[] = [];
-    try {
-      pulled = await pull();
-    } catch (err) {
-      console.error("x-list live fallback pull failed", err instanceof Error ? err.message : "err");
-    }
-    if (!pulled.length) return liveMem?.items || [];
-    const previous = liveMem?.items || [];
-    let items: ArchiveItem[] = pulled;
-    try {
-      items = await expandFullTexts(pulled, previous);
-    } catch {
-      items = pulled;
-    }
-    try {
-      items = await translateArchiveItems(
-        items.map((it) => ({ ...it })),
-        previous,
-      );
-    } catch {
-      /* בלי תרגום מציגים את המקור */
-    }
-    const merged = dedupeArchive([previous, items]);
-    liveMem = { at: Date.now(), items: sortNewest(merged) };
-    return liveMem.items;
-  })().finally(() => {
-    liveInflight = null;
+type LiveState = { at: number; downUntil?: number; items: ArchiveItem[] };
+const LIVE_KEY = "x-feed-live-v1";
+const CHECKED_KEY = "x-feed-checked-v1";
+const LOCK_KEY = "x-feed-lock-v1";
+const LIVE_TTL_S = 3 * 86400;
+const LIVE_STORE_MAX = 100;
+/** מקור של פריט שכבר תורגם לא נשמר במטמון המשותף (חוסך כמחצית מיחידות הכתיבה). */
+const SRC_DONE = "[x]";
+function packLive(s: LiveState) {
+  return {
+    ...s,
+    items: s.items.slice(0, LIVE_STORE_MAX).map((it) => {
+      const o: Partial<ArchiveItem> = { ...it };
+      if (o.fix) { o.src = o.fix; delete o.fix; }
+      else if (isReady(it) && it.src !== it.text) o.src = SRC_DONE;
+      else if (it.src === it.text) delete o.src;
+      if (o.sourceId === o.id) delete o.sourceId;
+      if (!o.suspect) delete o.suspect;
+      if (o.href === "https://x.com/" + o.handle + "/status/" + o.id) delete o.href;
+      return o;
+    }),
+  };
+}
+async function readLive(): Promise<LiveState | null> {
+  const s = await sharedGet<LiveState>(LIVE_KEY);
+  if (!s || !Array.isArray(s.items)) return null;
+  s.items = s.items.map((it) => {
+    const o: ArchiveItem = { ...it, src: it.src ?? it.text, href: it.href || "https://x.com/" + it.handle + "/status/" + it.id };
+    if (o.src !== SRC_DONE && o.src !== o.text && hasHebrew(o.text) && flawedTranslation(o.text, o.src) && !isPrimarilyHebrew(o.src)) o.fix = o.src;
+    return o;
   });
-  return liveInflight;
+  return s;
+}
+const LIVE_FRESH_MS = 90_000;
+const LIVE_RETRY_MS = 20_000;
+const LIVE_MAX = 100;
+const HEAD_SIZE = 16;
+const TAIL_BATCH = 13;
+const MIN_VIEW = 8;
+const WAIT_BUDGET_MS = 9000;
+const VERY_STALE_MS = 30 * 60_000;
+const INSTANCE = Math.random().toString(36).slice(2);
+
+let live: LiveState = { at: 0, items: [] };
+let liveTask: Promise<void> | null = null;
+let headReady: (() => void) | null = null;
+let headWait: Promise<void> = Promise.resolve();
+let liveLastAttemptAt = 0;
+let sharedReadAt = 0;
+let storedAt = 0;
+let lastSig = "";
+const liveSig = () => live.items.map((it) => it.id + (isReady(it) ? "+" : "-" + (it.tries || 0)) + (it.fix ? "!" : "")).join(",");
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function isReady(it: ArchiveItem): boolean {
+  if (!it.src || isPrimarilyHebrew(it.src)) return true;
+  return Boolean(it.neutral) || it.src === SRC_DONE || (Boolean(it.text) && it.text !== it.src && hasHebrew(it.text));
+}
+const ITEM_RETRY_MS = 10 * 60_000;
+function canTry(it: ArchiveItem): boolean {
+  if (isReady(it)) return false;
+  if (!it.tries) return true;
+  return it.tries < 3 && Date.now() - (it.tryAt || 0) > ITEM_RETRY_MS;
+}
+const liveHasWork = () => geminiReady() && live.items.some(canTry);
+
+/** פריטים להצגה, מהחדש לישן. חדשים שעוד לא תורגמו ממתינים; בזנב עוצרים בפריט הראשון שממתין, כדי לא להשאיר חורים. */
+function visibleLive(): { items: ArchiveItem[]; pending: boolean } {
+  const items: ArchiveItem[] = [];
+  const working = geminiReady() && Date.now() >= (live.downUntil || 0);
+  for (const [index, it] of live.items.entries()) {
+    if (isReady(it)) items.push(it);
+    else if (working && !it.tries && index >= MIN_VIEW) return { items, pending: true };
+  }
+  // הראש עוד בבנייה — לא מציגים רק את הבודדים שנכתבו במקור בעברית.
+  if (working && live.items.slice(0, MIN_VIEW).filter((it) => !isReady(it) && !it.tries).length > MIN_VIEW / 2) {
+    return { items: [], pending: true };
+  }
+  return { items, pending: false };
+}
+
+function mergeLive(incoming: LiveState | null) {
+  if (!incoming || !Array.isArray(incoming.items)) return;
+  const byId = new Map(live.items.map((it) => [it.id, it]));
+  for (const it of incoming.items) {
+    if (!it?.id) continue;
+    const mine = byId.get(it.id);
+    if (!mine) byId.set(it.id, it);
+    else if (!isReady(mine) && isReady(it)) {
+      Object.assign(mine, { src: it.src, text: it.text, full: it.full, neutral: it.neutral, suspect: false, tries: 0 });
+    }
+  }
+  if (incoming.at > live.at) live = { at: incoming.at, downUntil: incoming.downUntil, items: live.items };
+  live.items = sortNewest([...byId.values()]).slice(0, LIVE_MAX);
+}
+
+async function syncShared(force = false) {
+  if (!sharedCacheAvailable()) return;
+  if (!force && Date.now() - sharedReadAt < 4000) return;
+  sharedReadAt = Date.now();
+  const s = await readLive();
+  if (s && s.at > storedAt) storedAt = s.at;
+  if (s && Date.now() - s.at >= LIVE_FRESH_MS) {
+    const checked = await sharedGet<number>(CHECKED_KEY);
+    if (typeof checked === "number" && checked > s.at) s.at = checked;
+  }
+  mergeLive(s);
+}
+
+async function persistLive() {
+  storedAt = Math.max(storedAt, live.at);
+  live.downUntil = geminiDownUntil > Date.now() ? geminiDownUntil : undefined;
+  // מיזוג לפני כתיבה, כדי לא לאבד תרגומים של מופע אחר.
+  mergeLive(await readLive());
+  lastSig = liveSig();
+  await sharedSet(LIVE_KEY, packLive(live), LIVE_TTL_S);
+}
+
+async function expand(slice: ArchiveItem[]) {
+  const suspects = slice.filter((it) => it.suspect && !isReady(it));
+  await Promise.all(
+    suspects.map(async (it) => {
+      let full = await fetchFxFullText(it.sourceId || it.id, 2500);
+      if (full == null) full = await fetchFxFullText(it.sourceId || it.id, 2000);
+      if (full && full.length > it.src.length + 2) it.src = it.text = full;
+      // גם בכשל סוגרים את ההחלטה, כדי לא לתרגם את אותו פריט פעמיים.
+      it.suspect = false;
+      it.full = full != null;
+    }),
+  );
+}
+async function prepare(slice: ArchiveItem[], deferRepair = false, maxBatch = GEMINI_BATCH) {
+  await expand(slice);
+  const todo = slice.filter(canTry);
+  if (!todo.length) return;
+  await fillTranslations(todo.map((it) => ({ id: it.id, text: it.src })), deferRepair, maxBatch);
+  const down = !geminiReady();
+  for (const it of todo) {
+    const hit = heMemCache?.[it.id];
+    if (hit && hit.src === it.src) {
+      it.text = hit.he;
+      delete it.tries;
+      delete it.tryAt;
+      if (heFlawed.delete(it.id)) it.fix = it.src;
+    } else if (neutralIds.has(it.id)) {
+      it.text = it.src;
+      it.neutral = true;
+    } else if (!down) {
+      it.tries = (it.tries || 0) + 1;
+      it.tryAt = Date.now();
+    }
+  }
+}
+
+/** תיקון חד-פעמי ברקע לתרגומים פגומים, כדי לא לעכב את התשובה הראשונה. */
+async function repairLive() {
+  const bad = live.items.filter((it) => it.fix).slice(0, GEMINI_BATCH);
+  if (!bad.length || !geminiReady()) return;
+  const fixed = await callGeminiBatch(Object.fromEntries(bad.map((it) => [it.id, it.fix!])), true);
+  if (!fixed) return;
+  for (const it of bad) {
+    const he = fixed[it.id];
+    if (he && hasHebrew(he) && !flawedTranslation(he, it.fix!)) {
+      it.text = he;
+      it.src = SRC_DONE;
+    } else it.src = SRC_DONE;
+    delete it.fix;
+  }
+  for (const it of live.items) if (it.fix) { it.src = SRC_DONE; delete it.fix; }
+}
+
+async function lockHeldByOther(): Promise<boolean> {
+  if (!sharedCacheAvailable()) return false;
+  const lock = await sharedGet<{ by: string; until: number }>(LOCK_KEY);
+  return Boolean(lock && lock.by !== INSTANCE && lock.until > Date.now());
+}
+
+async function buildLive(): Promise<void> {
+  const t0 = Date.now();
+  const callsBefore = geminiCalls.length;
+  // מופע אחר בונה כרגע: מחכים לתוצאה שלו במקום לתרגם במקביל.
+  let held = await lockHeldByOther();
+  if (!held && sharedCacheAvailable()) {
+    await sharedSet(LOCK_KEY, { by: INSTANCE, until: t0 + 75_000 }, 80);
+    await sleep(150 + Math.random() * 150);
+    held = await lockHeldByOther();
+  }
+  if (held) {
+    for (let i = 0; i < 4; i++) {
+      await sleep(2000);
+      await syncShared(true);
+      if (visibleLive().items.length) headReady?.();
+      if (!(await lockHeldByOther())) break;
+    }
+    return;
+  }
+  await syncShared(true);
+  try {
+    if (Date.now() < (live.downUntil || 0)) geminiDownUntil = Math.max(geminiDownUntil, live.downUntil!);
+    let changed = false;
+    let tPull = 0;
+    if (Date.now() - live.at >= LIVE_FRESH_MS || !live.items.length) {
+      let pulled: Pulled[] = [];
+      try {
+        pulled = await pull();
+      } catch (err) {
+        console.error("x-list live fallback pull failed", err instanceof Error ? err.message : "err");
+      }
+      tPull = Date.now() - t0;
+      if (pulled.length) {
+        const byId = new Map(live.items.map((it) => [it.id, it]));
+        const oldestKnown = live.items.length >= LIVE_STORE_MAX ? live.items[live.items.length - 1].time : 0;
+        for (const p of pulled) {
+          if (!p.id) continue;
+          const prev = byId.get(p.id);
+          if (prev) {
+            prev.likes = p.likes ?? prev.likes;
+            prev.rts = p.rts ?? prev.rts;
+            continue;
+          }
+          // פריט ישן שכבר נחתך מהחלון לא יתורגם שוב.
+          if (oldestKnown && p.time <= oldestKnown && live.items.length) continue;
+          if (!isPrimarilyHebrew(p.src) && !/\p{L}/u.test(p.src.replace(/[@#]\S+/g, ""))) p.neutral = true;
+          byId.set(p.id, p);
+          changed = true;
+        }
+        live = { at: Date.now(), items: sortNewest([...byId.values()]).slice(0, LIVE_MAX) };
+      } else if (!live.items.length) return;
+    }
+
+    const todo = geminiReady() ? live.items.filter(canTry) : [];
+    if (todo.length) {
+      const firstCut = todo.length > HEAD_SIZE + 6 ? HEAD_SIZE : todo.length;
+      await prepare(todo.slice(0, firstCut), firstCut < todo.length);
+      changed = true;
+      headReady?.();
+      let rest = todo.slice(firstCut);
+      if (rest.length) await persistLive();
+      // הרחבה לזנב רצה במקביל לתרגום של הקבוצה הקודמת.
+      const step = TAIL_BATCH * GEMINI_PARALLEL;
+      let ahead: Promise<void> | null = rest.length ? expand(rest.slice(0, step)) : null;
+      while (rest.length && geminiReady() && Date.now() - t0 < 60_000) {
+        const group = rest.slice(0, step);
+        rest = rest.slice(step);
+        await ahead;
+        ahead = rest.length ? expand(rest.slice(0, step)) : null;
+        await prepare(group.filter(canTry), false, TAIL_BATCH);
+        if (rest.length) await persistLive();
+      }
+      if (heMemCache) heMemCache = trimHeCache(heMemCache);
+    } else headReady?.();
+    if (live.items.some((it) => it.fix) && geminiReady()) {
+      await repairLive();
+      changed = true;
+    }
+    // בלי שינוי כותבים לכל היותר פעם ב-10 דקות.
+    if ((changed && liveSig() !== lastSig) || Date.now() - storedAt > 10 * 60_000 || geminiDownUntil > Date.now()) await persistLive();
+    else if (tPull) await sharedSet(CHECKED_KEY, live.at, 900);
+    console.log("x-list live built " + JSON.stringify({ ms: Date.now() - t0, pullMs: tPull, items: live.items.length, translated: todo.length, geminiCalls: Math.max(0, geminiCalls.length - callsBefore), shared: sharedCacheAvailable() }));
+  } finally {
+    await sharedDel(LOCK_KEY);
+  }
+}
+
+function startLive(request: Request) {
+  if (!liveTask) {
+    if (Date.now() - liveLastAttemptAt < LIVE_RETRY_MS && liveHasWork() === false) return;
+    if (Date.now() - liveLastAttemptAt < 5000) return;
+    liveLastAttemptAt = Date.now();
+    headWait = new Promise<void>((r) => (headReady = r));
+    const release = headReady!;
+    liveTask = buildLive()
+      .catch((err) => console.error("x-list live build failed", err instanceof Error ? err.message : "err"))
+      .finally(() => {
+        release();
+        liveTask = null;
+      });
+  }
+  keepAlive(request, liveTask);
+}
+
+async function getLiveFeed(request: Request): Promise<{ items: ArchiveItem[]; pending: boolean; at: number; stale: boolean }> {
+  if (!live.items.length || Date.now() - live.at >= LIVE_FRESH_MS) await syncShared();
+  const stale = Date.now() - live.at >= LIVE_FRESH_MS;
+  if (stale || liveHasWork()) startLive(request);
+  if (liveTask && (!visibleLive().items.length || Date.now() - live.at > VERY_STALE_MS)) {
+    // קר לגמרי, או פיד ישן מחצי שעה: מחכים לראש החדש, בגבול זמן.
+    const budget = visibleLive().items.length ? 6000 : WAIT_BUDGET_MS;
+    await Promise.race([headWait, sleep(budget)]);
+  }
+  const view = visibleLive();
+  const degraded = !view.pending && live.items.some((it) => !isReady(it) && !it.tries);
+  return { ...view, at: live.at, stale: degraded || Date.now() - live.at >= LIVE_FRESH_MS };
+}
+
+const NO_STORE = { "cache-control": "no-store" };
+function unavailable() {
+  return Response.json(
+    { items: [], nextCursor: null, hasMore: false, count: 0, total: 0, pending: true, retryAfter: 4 },
+    { status: 503, headers: { ...NO_STORE, "retry-after": "4" } },
+  );
+}
+/* v192: ה-CDN שומר את הפיד דקה ומגיש עותק קודם עד שעה בזמן שהוא מרענן ברקע. */
+const CDN_FULL = "public, max-age=10, s-maxage=60, stale-while-revalidate=3600";
+function liveHeaders(f: { pending: boolean; stale: boolean }) {
+  if (f.pending) return { "cache-control": "public, max-age=0, s-maxage=3" };
+  if (f.stale) return { "cache-control": "public, max-age=0, s-maxage=5, stale-while-revalidate=30" };
+  return { "cache-control": CDN_FULL };
+}
+
+const FEED_MAX = 120;
+async function liveResponse(request: Request, url: URL): Promise<Response> {
+  const f = await getLiveFeed(request);
+  if (!f.items.length) return unavailable();
+  const headers = liveHeaders(f);
+  if (url.searchParams.has("feed")) {
+    return Response.json(
+      { items: f.items.slice(0, FEED_MAX).map(publicItem), nextCursor: null, hasMore: false, pending: f.pending, updatedAt: f.at, total: f.items.length },
+      { headers },
+    );
+  }
+  // תאימות ללקוחות v191.
+  if (!wantsPaged(url)) return Response.json(f.items.slice(0, 16).map(publicItem), { headers });
+  const limitRaw = Number(url.searchParams.get("limit") || "20");
+  const limit = Number.isFinite(limitRaw) ? Math.min(50, Math.max(1, Math.floor(limitRaw))) : 20;
+  const from = parseIsraelDateTime(url.searchParams.get("from") || "", "from");
+  const to = parseIsraelDateTime(url.searchParams.get("to") || "", "to");
+  let items = f.items;
+  if (from != null) items = items.filter((it) => (it.time || 0) >= from);
+  if (to != null) items = items.filter((it) => (it.time || 0) <= to);
+  items = applyBefore(items, url.searchParams.get("before") || "");
+  if (!items.length && f.pending) return unavailable();
+  const page = items.slice(0, limit);
+  const hasMore = items.length > page.length || (f.pending && page.length > 0);
+  return Response.json(
+    { items: page.map(publicItem), nextCursor: hasMore ? cursorOf(page[page.length - 1]) : null, hasMore, count: page.length, total: items.length },
+    { headers: f.pending ? NO_STORE : headers },
+  );
 }
 
 function wantsPaged(url: URL): boolean {
@@ -1079,14 +1486,26 @@ export const Route = createFileRoute("/api/x-list")({
         const headers = { "cache-control": "public, max-age=15, stale-while-revalidate=60" };
         const url = new URL(request.url);
         try {
-          const paged = wantsPaged(url);
+          bindSharedCache();
+          const feed = url.searchParams.has("feed");
+          const paged = wantsPaged(url) || feed;
           let archive: ArchiveItem[];
-          let liveFallback = false;
+          if (feed) {
+            const arch = await loadArchive(false, true);
+            if (!arch.length) return await liveResponse(request, url);
+            scheduleArchiveRefresh(request);
+            scheduleMetaEnrich(request);
+          }
+          // v192: גם הנתיב הלא-מדורג עובר לפיד החי כשאין ארכיון.
+          if (!paged && !(cache && Date.now() - cache.at < 40_000)) {
+            const arch = await loadArchive(false, true);
+            if (!arch.length) return await liveResponse(request, url);
+          }
           if (paged) {
             // v183: קריאה מדורגת/מסוננת לא מחכה לרענון מ-X (שנכשל/נתקע לעיתים קרובות על 429 ו-timeout).
             // מגישים מיד מהארכיון ב-Blob, והרענון רץ ברקע ובוויסות.
             archive = await loadArchive(false, true);
-            if (!archive.length && !blobSuspended()) {
+            if (!archive.length && !blobSuspended() && !feed) {
               const snap = await readSnapshot();
               archive = (Array.isArray(snap) ? snap : []).map((it) => ({
                 ...it,
@@ -1096,9 +1515,8 @@ export const Route = createFileRoute("/api/x-list")({
             }
             if (!archive.length) {
               // v191: הארכיון לא זמין או ריק — נופלים לרשימה החיה המתורגמת, כדי שלשונית העדכונים לא תהיה ריקה.
-              archive = await liveFallbackList();
-              liveFallback = true;
-            } else {
+              return await liveResponse(request, url);
+            } else if (!feed) {
               scheduleArchiveRefresh(request);
               scheduleMetaEnrich(request);
             }
@@ -1118,12 +1536,11 @@ export const Route = createFileRoute("/api/x-list")({
             const snap = await readSnapshot();
             if (Array.isArray(snap) && snap.length) return Response.json(snap, { headers });
             // v191: אין ארכיון ואין snapshot (למשל כשה-Blob חסום) — הרשימה החיה.
-            const live = await liveFallbackList();
-            return Response.json(sortNewest(live).slice(0, 16).map(publicItem), { headers });
+            return await liveResponse(request, url);
           }
 
           const limitRaw = Number(url.searchParams.get("limit") || "20");
-          const limit = Number.isFinite(limitRaw) ? Math.min(50, Math.max(1, Math.floor(limitRaw))) : 20;
+          const limit = feed ? FEED_MAX : Number.isFinite(limitRaw) ? Math.min(50, Math.max(1, Math.floor(limitRaw))) : 20;
           const from = parseIsraelDateTime(url.searchParams.get("from") || "", "from");
           const to = parseIsraelDateTime(url.searchParams.get("to") || "", "to");
           let items = sortNewest(archive);
@@ -1134,13 +1551,15 @@ export const Route = createFileRoute("/api/x-list")({
           const page = items.slice(0, limit);
           const hasMore = items.length > page.length;
           const nextCursor = hasMore && page.length ? cursorOf(page[page.length - 1]) : null;
-          // v191: הרשימה החיה כבר תורגמה בגיבוי; לא מתרגמים שוב.
-          const repaired = liveFallback
-            ? page
-            : await translateArchiveItems(
-                page.map((it) => ({ ...it })),
-                archive,
-              );
+          // v192: בפיד המלא מהארכיון משלימים תרגום חסר רק לראש; את השאר משלים הרענון ברקע.
+          const syncPart = feed ? page.slice(0, 20) : page;
+          const repaired = [
+            ...(await translateArchiveItems(
+              syncPart.map((it) => ({ ...it })),
+              archive,
+            )),
+            ...page.slice(syncPart.length),
+          ];
           return Response.json(
             {
               items: repaired.map(publicItem),
@@ -1149,37 +1568,17 @@ export const Route = createFileRoute("/api/x-list")({
               count: page.length,
               total: items.length + (before ? 0 : 0),
             },
-            { headers },
+            { headers: feed ? { "cache-control": CDN_FULL } : headers },
           );
         } catch {
+          if (url.searchParams.has("feed")) return liveResponse(request, url).catch(unavailable);
           if (!wantsPaged(url)) {
             const snap = await readSnapshot();
             if (cache?.items?.length) return Response.json(cache.items, { headers });
             if (Array.isArray(snap) && snap.length) return Response.json(snap, { headers });
-            const live = await liveFallbackList().catch(() => []);
-            return Response.json(live.slice(0, 16).map(publicItem), { headers });
+            return liveResponse(request, url).catch(unavailable);
           }
-          // v191: גם בשגיאה מנסים את הרשימה החיה לפני שמחזירים רשימה ריקה.
-          try {
-            const live = sortNewest(await liveFallbackList());
-            const limitRaw = Number(url.searchParams.get("limit") || "20");
-            const limit = Number.isFinite(limitRaw) ? Math.min(50, Math.max(1, Math.floor(limitRaw))) : 20;
-            const rest = applyBefore(live, url.searchParams.get("before") || "");
-            const page = rest.slice(0, limit);
-            const hasMore = rest.length > page.length;
-            return Response.json(
-              {
-                items: page.map(publicItem),
-                nextCursor: hasMore && page.length ? cursorOf(page[page.length - 1]) : null,
-                hasMore,
-                count: page.length,
-                total: live.length,
-              },
-              { headers },
-            );
-          } catch {
-            return Response.json({ items: [], nextCursor: null, hasMore: false, count: 0, total: 0 }, { headers });
-          }
+          return liveResponse(request, url).catch(unavailable);
         }
       },
     },

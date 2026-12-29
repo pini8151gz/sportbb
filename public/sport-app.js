@@ -164,6 +164,8 @@ function renderXFeed(){
   if(!box) return;
   box.classList.toggle('noimg', xNoImg);
   if(!xItems.length){
+    /* v192: בזמן טעינה או ניסיון חוזר אוטומטי מציגים מצב טעינה ולא מצב ריק */
+    if(xLoading || xRetryTimer){ box.innerHTML=xLoadingHtml(!!xRetryCount); return; }
     box.innerHTML='<div class="glass state-msg">אין עדכונים להצגה כרגע — ננסה שוב בעוד רגע'+(xInitialError?'<button type="button" class="x-retry" data-xretry="initial">נסה שוב</button>':'')+'</div>';
     return;
   }
@@ -276,6 +278,27 @@ function appendXItems(items){
   if(added) renderXFeed();
   return added;
 }
+/* ===== v192: פיד אחד משותף לכל הגלילה, עם ניסיונות חוזרים אוטומטיים ===== */
+const XFEED_URL='/api/x-list?feed=1';
+const XPAGE=20;
+const XRETRY_DELAYS=[3000,6000,10000,20000];
+let xBuf=[];
+let xBufAt=0;
+let xBufPending=false;
+let xBufMore=false;
+let xBufCursor=null;
+let xBufFlight=null;
+let xRetryTimer=null;
+let xRetryCount=0;
+let xPollTimer=null;
+let xPollCount=0;
+let xReady=false;
+let xWaitSince=0;
+function xLoadingHtml(slow){
+  return (slow?'<div class="glass state-msg" role="status">טוען עדכונים, זה לוקח עוד רגע…</div>':'')+'<div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div>';
+}
+function xClearRetry(){ if(xRetryTimer){ clearTimeout(xRetryTimer); xRetryTimer=null; } }
+function xCmp(a,b){ return ((b.time||0)-(a.time||0))||xCompareIdDesc(a.id,b.id); }
 function xQuery(before){
   const q=new URLSearchParams();
   q.set('limit','20');
@@ -285,11 +308,75 @@ function xQuery(before){
 }
 function xFetchJson(url){
   const ctl=typeof AbortController!=='undefined'?new AbortController():null;
-  const timer=setTimeout(()=>{ try{ ctl&&ctl.abort(); }catch(e){} }, 15000);
+  /* השרת עונה בתוך כ-10 שניות; משאירים מרווח לרשת סלולרית איטית */
+  const timer=setTimeout(()=>{ try{ ctl&&ctl.abort(); }catch(e){} }, 20000);
   return fetch(url, ctl?{signal:ctl.signal}:undefined).then(r=>{
     if(!r.ok) throw new Error('http '+r.status);
     return r.json();
   }).finally(()=>clearTimeout(timer));
+}
+function xFetchFeed(){
+  if(xBufFlight) return xBufFlight;
+  xBufFlight=xFetchJson(XFEED_URL).then(data=>{
+    const items=Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
+    const list=items.filter(t=>t&&t.id).sort(xCmp);
+    if(!list.length) throw new Error('empty feed');
+    xBuf=list;
+    xBufAt=Date.now();
+    xBufPending=!!(data && data.pending);
+    xBufMore=!!(data && data.hasMore && data.nextCursor);
+    xBufCursor=xBufMore?data.nextCursor:null;
+    if(xBufPending) xSchedulePoll(); else xPollCount=0;
+    return {items:list, pending:xBufPending};
+  }).finally(()=>{ xBufFlight=null; });
+  return xBufFlight;
+}
+function xBufAfter(){
+  if(!xItems.length) return xBuf;
+  const last=xItems.reduce((a,b)=>xCmp(a,b)>0?a:b);
+  return xBuf.filter(t=>xCmp(last,t)<0);
+}
+/* העמוד הבא מתוך הפיד שכבר התקבל; פונים לשרת רק אם הפיד עוד נבנה או שנגמר */
+function xNextPage(){
+  const local=xBufAfter();
+  if(local.length>=XPAGE || (local.length && !xBufPending) || (!local.length && !xBufPending && xBufMore===false)) return Promise.resolve({items:local.slice(0,XPAGE)});
+  const older=()=>{
+    if(!xBufMore || !xBufCursor) return Promise.resolve({items:xBufAfter().slice(0,XPAGE)});
+    return xFetchJson(xQuery(xBufCursor)).then(data=>{
+      const items=(data && data.items)||[];
+      xBufMore=!!(data && data.hasMore && data.nextCursor);
+      xBufCursor=xBufMore?data.nextCursor:null;
+      return {items};
+    });
+  };
+  if(local.length) return Promise.resolve({items:local});
+  if(!xBufPending) return older();
+  const wait=Math.max(0,4000-(Date.now()-xBufAt));
+  return new Promise(r=>setTimeout(r,wait)).then(()=>(Date.now()-xBufAt<3000?null:xFetchFeed())).then(()=>{
+    const got=xBufAfter();
+    if(got.length) return {items:got.slice(0,XPAGE)};
+    if(xBufPending) throw new Error('pending');
+    return older();
+  });
+}
+function xSyncMore(){
+  xHasMore=xReady && (xBufAfter().length>0 || xBufPending || xBufMore);
+  xCursor=null;
+  if(xReady && !xMoreError && !xRetryTimer) setXSentinel(xHasMore ? '' : 'end');
+}
+function xSchedulePoll(){
+  /* השלמת הפיד ברקע בזמן שהשרת עוד מתרגם */
+  if(xPollTimer || xPollCount>=8) return;
+  const delay=[5000,6000,8000,12000][Math.min(xPollCount,3)];
+  xPollTimer=setTimeout(()=>{
+    xPollTimer=null;
+    if(document.hidden || !xUpdatesVisible()) return;
+    xPollCount++;
+    xFetchFeed().then(()=>{
+      if(xMoreError && xBufAfter().length){ xMoreError=false; xRetryCount=0; }
+      if(!xLoading){ xSyncMore(); setTimeout(xMaybeFill,60); }
+    }).catch(()=>xSchedulePoll());
+  }, delay);
 }
 function xUpdatesVisible(){
   const page=document.getElementById('page-updates');
@@ -315,44 +402,62 @@ function xMaybeFill(){
 }
 function loadMoreX(){
   if(xLoading || !xHasMore || xMoreError) return;
-  if(!xCursor && !xItems.length) return;
+  if(!xReady || xRetryTimer || !xItems.length) return;
   loadXPage(true);
 }
 function loadXPage(more){
   const box=document.getElementById('x-feed');
   if(!box || xLoading) return;
+  xClearRetry();
   const gen=xGen;
   xLoading=true;
   if(more) setXSentinel('loading');
-  const before=more ? xCursor : null;
-  xFetchJson(xQuery(before)).then(data=>{
+  else if(!box.querySelector('.x-card')) box.innerHTML=xLoadingHtml(xRetryCount>0);
+  const startedAt=Date.now();
+  if(more && !xWaitSince) xWaitSince=startedAt;
+  const req = more ? xNextPage() : xFetchFeed();
+  req.then(data=>{
     if(gen!==xGen) return;
-    const items=Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
-    const hasMore=Array.isArray(data) ? false : !!(data && data.hasMore);
-    const next=Array.isArray(data) ? null : (data && data.nextCursor) || null;
+    const items=data.items;
     xInitialError=false;
     xMoreError=false;
+    xRetryCount=0;
+    xWaitSince=0;
     if(!more){
       xFeedAt=Date.now();
+      xReady=true;
+      xPendingNew=[];
+      xSyncPill();
       xSetUpdated(xFeedAt);
-      paintXFeed(items);
-      try{ localStorage.setItem(XFEED_KEY, JSON.stringify(items)); }catch(e){}
+      paintXFeed(items.slice(0,XPAGE));
+      try{ localStorage.setItem(XFEED_KEY, JSON.stringify(items.slice(0,XPAGE))); }catch(e){}
     } else {
       appendXItems(items);
     }
-    xCursor=next;
-    xHasMore=hasMore && !!next;
-    if(!items.length && more) xHasMore=false;
-    setXSentinel(xHasMore ? '' : 'end');
-    if(!more && !items.length) setXSentinel('');
+    xSyncMore();
+    if(xBufPending) xSchedulePoll();
   }).catch(()=>{
     if(gen!==xGen) return;
+    /* כל עוד השרת עונה שהפיד עוד נבנה, ממשיכים לחכות בשקט */
+    const building=more && xBufPending && xBufAt>startedAt && Date.now()-xWaitSince<90000;
+    if(!building) xWaitSince=0;
+    if(building || xRetryCount<XRETRY_DELAYS.length){
+      const delay=building?5000:XRETRY_DELAYS[xRetryCount++];
+      xRetryTimer=setTimeout(()=>{
+        xRetryTimer=null;
+        if(gen!==xGen) return;
+        loadXPage(more);
+      }, delay);
+      if(more) setXSentinel('loading');
+      else if(!box.querySelector('.x-card')) renderXFeed();
+      return;
+    }
     if(more){
       xMoreError=true;
       setXSentinel('error');
     } else {
       xInitialError=true;
-      if(!box.querySelector('.x-card')) renderXFeed();
+      if(!box.querySelector('.x-card')){ xLoading=false; renderXFeed(); }
     }
   }).finally(()=>{
     if(gen===xGen) xLoading=false;
@@ -364,15 +469,18 @@ function loadXFeed(force){
   if(!box) return;
   ensureXChrome();
   startXAuto();
-  if(!force && xFeedAt && Date.now()-xFeedAt<25000 && box.querySelector('.x-card')){ setTimeout(xMaybeFill,60); return; }
+  if(!force && xReady && xFeedAt && Date.now()-xFeedAt<25000 && box.querySelector('.x-card')){ setTimeout(xMaybeFill,60); return; }
+  if(!force && (xLoading || xRetryTimer)) return;
   if(!box.querySelector('.x-card')){
     try{
       const w=JSON.parse(localStorage.getItem(XFEED_KEY)||'null');
       if(w&&w.length) paintXFeed(w);
     }catch(e){}
   }
-  if(force) xGen++;
-  if(force){ xLoading=false; }
+  if(force){ xGen++; xLoading=false; xClearRetry(); }
+  xRetryCount=0;
+  xReady=false;
+  xInitialError=false;
   xCursor=null;
   xHasMore=true;
   xMoreError=false;
@@ -411,7 +519,10 @@ function startXAuto(){
   }, 60000);
 }
 document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden && xUpdatesVisible() && xFeedAt && Date.now()-xFeedAt>60000) refreshXNew(false);
+  if(!document.hidden && xUpdatesVisible() && (!xReady || (xFeedAt && Date.now()-xFeedAt>60000))) refreshXNew(false);
+});
+window.addEventListener('online',()=>{
+  if(xUpdatesVisible() && (xInitialError || xMoreError)) refreshXNew(false);
 });
 function xNearTop(){
   return (window.scrollY||document.documentElement.scrollTop||0) < 160;
@@ -454,7 +565,16 @@ function refreshXNew(manual){
     }
     return Promise.resolve();
   }
-  if(!xItems.length){ if(manual) loadXFeed(true); return Promise.resolve(); }
+  /* v192: גם הרענון האוטומטי משחזר פיד שנכשל (פעם בדקה, או מיד במגע) */
+  if(!xReady || !xItems.length){
+    if(xLoading) return Promise.resolve();
+    if(xRetryTimer && !manual) return Promise.resolve();
+    if(manual){ loadXFeed(true); return Promise.resolve(); }
+    xRetryCount=XRETRY_DELAYS.length;
+    loadXPage(false);
+    return Promise.resolve();
+  }
+  if(xMoreError && !manual){ xMoreError=false; xRetryCount=XRETRY_DELAYS.length; loadMoreX(); }
   xRefreshing=true;
   xRefreshManual=!!manual;
   xRefreshStarted=Date.now();
@@ -463,16 +583,23 @@ function refreshXNew(manual){
   else xSetRefreshBusy(false);
   const gen=xGen;
   /* הממשק מתעדכן מיד, והבקשה יוצאת ברקע בלי לחסום את הלחיצה */
-  const request=manual ? new Promise(resolve=>xAfterPaint(resolve)).then(()=>xFetchJson(xQuery(null))) : xFetchJson(xQuery(null));
+  const request=manual ? new Promise(resolve=>xAfterPaint(resolve)).then(()=>xFetchFeed()) : xFetchFeed();
   return request.then(data=>{
     if(gen!==xGen) return;
     const items=Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
     xFeedAt=Date.now();
     /* עדכון נתוני פופולריות/מדיה לפריטים שכבר מוצגים */
     const byId=new Map(items.map(t=>[String(t.id),t]));
-    xItems.forEach(t=>{ const n=byId.get(String(t.id)); if(n){ ['likes','rts','views','media','mediaCount'].forEach(k=>{ if(n[k]!=null) t[k]=n[k]; }); } });
+    let fixedText=false;
+    xItems.forEach(t=>{ const n=byId.get(String(t.id)); if(n && n.text && n.text!==t.text){ t.text=n.text; fixedText=true; } if(n){ ['likes','rts','views','media','mediaCount'].forEach(k=>{ if(n[k]!=null) t[k]=n[k]; }); } });
     const pend=new Set(xPendingNew.map(t=>String(t.id)));
-    const fresh=items.filter(t=>t && t.id && !xSeen.has(String(t.id)) && !pend.has(String(t.id)));
+    /* v192: התשובה כוללת את כל הפיד; עדכונים ישנים מהמוצג ממתינים לגלילה. באמצע הקטע המוצג משלימים רק בלי לספור כ"חדש" */
+    const top=xItems[0];
+    const unseen=items.filter(t=>t && t.id && !xSeen.has(String(t.id)) && !pend.has(String(t.id)));
+    const fresh=top ? unseen.filter(t=>xCmp(t,top)<0) : unseen;
+    if(!fresh.length && !xLoading) xSyncMore();
+    if(fixedText && !fresh.length) renderXFeed();
+    else if(fixedText && !xNearTop()) renderXFeed();
     if(fresh.length){
       if(xNearTop()){
         fresh.forEach(t=>xSeen.add(String(t.id)));
@@ -510,7 +637,7 @@ window.addEventListener('scroll',()=>{
 function onXFeedClick(e){
   const retry=e.target.closest('[data-xretry]');
   if(retry){
-    if(retry.getAttribute('data-xretry')==='more'){ xMoreError=false; loadMoreX(); }
+    if(retry.getAttribute('data-xretry')==='more'){ xMoreError=false; xRetryCount=0; loadMoreX(); }
     else loadXFeed(true);
     return;
   }
@@ -528,7 +655,7 @@ function onXFeedClick(e){
 }
 document.addEventListener('click',e=>{
   const retry=e.target.closest && e.target.closest('#x-sentinel [data-xretry]');
-  if(retry){ xMoreError=false; setXSentinel('loading'); loadMoreX(); }
+  if(retry){ xMoreError=false; xRetryCount=0; setXSentinel('loading'); loadMoreX(); }
 });
 function xItemPlain(t){
   const o=xIlPartsOf(t.time||Date.now());
