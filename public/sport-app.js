@@ -17,15 +17,60 @@ const LAYOUT_KEY='sportbb_results_layout';
 let resultsGroup='hour';
 let resultsLayout=(function(){try{return localStorage.getItem(LAYOUT_KEY)||'list'}catch{return'list'}})();
 let statsLoadedOnce=false;
+let sbbReady=false;
+let sbbAbroadFailed=false;
+const sbbDayFailed=new Set();
+let sbbStatsGen=0, sbbStatsId=42, sbbStatsFailed=false;
+let sbbDown=false;
 /* v180: stadium hero page title follows the visible page */
 const SBB_HERO_TITLES={home:'דף הבית',results:'תוצאות',stats:'טבלאות',updates:'עדכונים',abroad:'ישראלים באירופה',featured:'המשחק המרכזי'};
 function sbbSetHeroTitle(name){
   const el=document.getElementById('sbb-page-title');
   if(el && SBB_HERO_TITLES[name] && el.textContent!==SBB_HERO_TITLES[name]) el.textContent=SBB_HERO_TITLES[name];
 }
+/* v193: each tab keeps its own scroll position; an open layer (sheet / zoom / preview) owns one history entry */
+const sbbScrollY={};
+let sbbRestoreGen=0;
+function sbbCurPage(){ const v=document.querySelector('.page.visible'); return v?v.id.replace('page-',''):'home'; }
+function sbbJump(y){
+  const de=document.documentElement, prev=de.style.scrollBehavior;
+  de.style.scrollBehavior='auto'; window.scrollTo(0,y); de.style.scrollBehavior=prev;
+}
+let sbbPageScroll=0;
+window.addEventListener('scroll',()=>{ if(!document.body.classList.contains('sheet-open')) sbbPageScroll=window.scrollY||0; },{passive:true});
+function sbbRestoreScroll(name){
+  const gen=++sbbRestoreGen;
+  const y=sbbScrollY[name]||0;
+  sbbJump(y);
+  if(!y) return;
+  let n=0;
+  const stop=()=>{ if(gen===sbbRestoreGen) sbbRestoreGen++; };
+  window.addEventListener('touchstart',stop,{once:true,passive:true});
+  window.addEventListener('wheel',stop,{once:true,passive:true});
+  const again=()=>{
+    if(gen!==sbbRestoreGen||sbbCurPage()!==name) return;
+    if(Math.abs(window.scrollY-y)>2) sbbJump(y);
+    if(++n<12) setTimeout(again,150);
+  };
+  requestAnimationFrame(again);
+}
+try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }catch(e){}
+function sbbHistState(extra){
+  const st=(history.state&&typeof history.state==='object')?Object.assign({},history.state):{};
+  delete st.sbb; delete st.sbbDepth; delete st.sbbFrom;
+  return Object.assign(st,extra||{});
+}
 function showPage(name, push){
   if(name==='calendar') name='results';
   if(!document.getElementById('page-'+name)) name='home';
+  const from=sbbCurPage();
+  if(push!==false && sbbLayerDepth()>0){
+    /* navigating away while a layer is open: drop the layer entries first, then go */
+    sbbDropLayers(()=>showPage(name,true));
+    return;
+  }
+  if(from!==name) sbbScrollY[from]=(push===false?sbbPageScroll:(window.scrollY||sbbPageScroll));
+  sbbPageScroll=(from!==name)?(sbbScrollY[name]||0):0;
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('visible'));
   document.getElementById('page-'+name).classList.add('visible');
   document.querySelectorAll('.bottom-nav button').forEach(b=>{
@@ -33,15 +78,24 @@ function showPage(name, push){
     b.classList.toggle('active',on);
     if(on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
   });
-  window.scrollTo(0,0);
+  if(from===name){ sbbRestoreGen++; window.scrollTo(0,0); }
+  else sbbJump(sbbScrollY[name]||0);
   sbbSetHeroTitle(name);
-  if(push!==false && location.hash.slice(1).split('/')[0]!==name) location.hash=name;
+  if(push!==false && location.hash.slice(1).split('/')[0]!==name){
+    try{ history.pushState(sbbHistState({sbbFrom:from}),'','#'+name); sbbNotifyHash(); }catch(e){ location.hash=name; }
+  }
   if(name==='featured') loadFeatured();
-  else if(name==='stats'){ if(!statsLoadedOnce){ statsLoadedOnce=true; loadStats(); } }
-  else if(name==='results'){ resultsGroup='hour'; paintResultsGroupChips(); loadResultsRange(); }
+  else if(name==='stats'){ if(!statsLoadedOnce){ statsLoadedOnce=true; loadStats(); } else if(sbbStatsFailed) loadStats(sbbStatsId); }
+  else if(name==='results'){ paintResultsGroupChips(); loadResultsRange(); }
   else if(name==='abroad'){ renderAbroadPage(); loadIsraelisAbroad().then(()=>renderAbroadPage()); }
-  else if(name==='updates'){ loadXFeed(); }
+  else if(name==='updates'){
+    /* returning to a scrolled feed keeps the loaded cards instead of resetting to page one */
+    const feed=document.getElementById('x-feed');
+    if(from!==name && (sbbScrollY.updates||0)>200 && xReady && feed && feed.querySelector('.x-card')){ ensureXChrome(); startXAuto(); setTimeout(xMaybeFill,60); }
+    else loadXFeed();
+  }
   if(name!=='updates'){ const xp=document.getElementById('x-new-pill'); if(xp) xp.hidden=true; }
+  if(from!==name) sbbRestoreScroll(name);
 }
 document.querySelectorAll('.bottom-nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 const XFEED_KEY='sportbb_xfeed';
@@ -838,31 +892,121 @@ function openXZoom(src){
   }
   const img=z.querySelector('img');
   img.src=src;
+  if(!z.classList.contains('open')) sbbPushLayer();
   z.classList.add('open');
   document.body.classList.add('x-zoom-open');
 }
-function closeXZoom(){
+function sbbHideZoom(){
   const z=document.getElementById('x-zoom');
   if(z) z.classList.remove('open');
   document.body.classList.remove('x-zoom-open');
 }
-document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeXZoom(); });
-window.addEventListener('hashchange',()=>{
+function closeXZoom(){
+  const z=document.getElementById('x-zoom');
+  const was=!!(z&&z.classList.contains('open'));
+  sbbHideZoom();
+  if(was) sbbPopLayer();
+}
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') sbbBack(); });
+/* ---------- v193: layer history ---------- */
+const SBB_SID=String(Date.now())+Math.random();
+let sbbDepth=0;          /* layer history entries this page session owns */
+let sbbSkipping=0;       /* a popstate caused by our own history.go is pending */
+let sbbAfterSkip=[];
+let sbbDirect=false;     /* bottom layer was opened straight from a link (no entry of ours under it) */
+let sbbNotifyHash=function(){};
+function sbbLayerDepth(){ return sbbDepth; }
+function sbbEntryDepth(st){ return (st&&st.sbb===SBB_SID)?(st.sbbDepth||0):0; }
+function sbbPageHash(){ return '#'+sbbCurPage(); }
+function sbbPushLayer(hash){
+  sbbDepth++;
+  const d=sbbDepth;
+  const put=()=>{ try{ history.pushState(sbbHistState({sbb:SBB_SID,sbbDepth:d}),'',hash||(location.pathname+location.search+location.hash)); }catch(e){} };
+  if(sbbSkipping) sbbAfterSkip.push(put); else put();
+  return true;
+}
+function sbbGoBack(n, then){
+  if(!n){ if(then) then(); return; }
+  if(sbbSkipping){ sbbAfterSkip.push(()=>sbbGoBack(n,then)); return; }
+  const mark=sbbSkipping=Math.random()||1;
+  if(then) sbbAfterSkip.push(then);
+  history.go(-n);
+  setTimeout(()=>{ if(sbbSkipping===mark) sbbSkipDone(); },2500);
+}
+function sbbSkipDone(){
+  sbbSkipping=0;
+  sbbFixUrl();
+  const fs=sbbAfterSkip; sbbAfterSkip=[];
+  fs.forEach(f=>f());
+}
+function sbbFixUrl(){
+  /* after the layers are gone the URL must name the visible page */
+  if(!modal.classList.contains('open') && /^#match\//.test(location.hash)){
+    try{ history.replaceState(sbbHistState(),'',sbbPageHash()); }catch(e){}
+  }
+}
+function sbbPopLayer(){
+  if(!modal.classList.contains('open') && !sbbDepth) sbbDirect=false;
+  if(sbbDepth>0){ sbbDepth--; sbbGoBack(1); }
+  else sbbFixUrl();
+}
+function sbbCloseTopUi(){
+  if(document.getElementById('share-preview')){ sbbHidePreview(); return true; }
+  if(document.querySelector('#x-zoom.open')){ sbbHideZoom(); return true; }
+  if(modal.classList.contains('open')){ sbbCloseSheetUi(); return true; }
+  return false;
+}
+function sbbDropLayers(then){
+  const n=sbbDepth; sbbDepth=0;
+  sbbHidePreview();
+  sbbHideZoom();
+  if(modal.classList.contains('open')){ sheetStack.length=0; sbbCloseSheetUi(); }
+  sbbDirect=false;
+  if(n) sbbGoBack(n,then);
+  else { sbbFixUrl(); if(then) then(); }
+}
+function sbbBack(){
+  if(sbbCloseMenu()) return;
+  if(document.getElementById('share-preview')){ closeSharePreview(); return; }
+  if(document.querySelector('#x-zoom.open')){ closeXZoom(); return; }
+  const pm=document.querySelector('.lp-menu:not([hidden])');
+  if(pm&&!modal.classList.contains('open')){ pm.setAttribute('hidden',''); const b=pm.parentElement.querySelector('.lp-btn'); if(b) b.setAttribute('aria-expanded','false'); return; }
+  if(modal.classList.contains('open')) closeTeam();
+}
+function sbbOnNav(){
+  if(sbbSkipping){ sbbSkipDone(); return; }
+  const d=sbbEntryDepth(history.state);
   const raw=location.hash.slice(1);
   const n=raw.split('/')[0]||'home';
   const id=raw.split('/')[1];
-  if(n==='match' && id){
-    if(openingId===id || document.querySelector('.fx-wrap[data-gid="'+id+'"]')) return;
-    openMatch(id);
-  } else {
-    showPage(n,false);
+  if(d<sbbDepth){
+    while(sbbDepth>d){ sbbDepth--; sbbCloseTopUi(); }
+    if(sbbDepth>0||sbbDirect) return;
   }
-});
+  if(d>sbbDepth){
+    /* forward into a layer entry that was closed: reopen a match, step over anything else */
+    if(n==='match'&&id&&String(openingId)!==String(id)&&d===sbbDepth+1){ sbbDepth=d; openMatch(id,{reuse:true}); return; }
+    sbbGoBack(d-sbbDepth); return;
+  }
+  if(d>0) return;
+  if(n==='match' && id){
+    if(openingId===id && modal.classList.contains('open')) return;
+    if(modal.classList.contains('open')){ sheetStack.length=0; sbbCloseSheetUi(); }
+    openMatch(id,{direct:true});
+    return;
+  }
+  if(modal.classList.contains('open')||document.getElementById('share-preview')||document.querySelector('#x-zoom.open')) sbbDropLayers();
+  if(n==='main-content') return;
+  const want=n==='calendar'?'results':(document.getElementById('page-'+n)?n:'home');
+  if(want!==sbbCurPage()) showPage(want,false);
+}
+window.addEventListener('popstate',()=>{ if(sbbReady) sbbOnNav(); });
+window.addEventListener('hashchange',()=>{ if(sbbReady && !sbbSkipping) sbbOnNav(); });
 document.querySelector('.logo').addEventListener('click',e=>{e.preventDefault();showPage('home')});
-document.querySelectorAll('.sbb-hit').forEach(a=>a.addEventListener('click',e=>{e.preventDefault(); if(modal && modal.classList.contains('open')) closeTeam(); showPage('home')}));
+document.querySelectorAll('.sbb-hit').forEach(a=>a.addEventListener('click',e=>{e.preventDefault(); if(modal && modal.classList.contains('open')){ sbbDropLayers(()=>showPage('home')); return; } showPage('home')}));
 (function(){ const v=document.querySelector('.page.visible'); sbbSetHeroTitle(v?v.id.replace('page-',''):'home'); })();
 document.getElementById('abroad-open')&&document.getElementById('abroad-open').addEventListener('click',()=>showPage('abroad'));
-document.getElementById('abroad-back')&&document.getElementById('abroad-back').addEventListener('click',()=>showPage('home'));
+document.getElementById('abroad-back')&&document.getElementById('abroad-back').addEventListener('click',()=>{ if(history.state&&history.state.sbbFrom==='home') history.back(); else showPage('home'); });
 document.getElementById('home-all')&&document.getElementById('home-all').addEventListener('click',()=>showPage('results'));
 document.getElementById('abroad-all')&&document.getElementById('abroad-all').addEventListener('click',()=>showPage('abroad'));
 document.addEventListener('click',e=>{
@@ -878,11 +1022,12 @@ document.addEventListener('click',e=>{
     loadIsraelisAbroad().then(()=>renderAbroadPage());
   }
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeTeam()});
 function bootFromHash(){
+  sbbReady=true;
   const raw=location.hash.slice(1);
   const n=raw.split('/')[0]||'home';
-  if(n==='match' && raw.split('/')[1]) openMatch(raw.split('/')[1]);
+  if(history.state&&history.state.sbb){ try{ history.replaceState(sbbHistState(),''); }catch(e){} }
+  if(n==='match' && raw.split('/')[1]) openMatch(raw.split('/')[1],{direct:true});
   else if(n && n!=='home') showPage(n,false);
 }
 
@@ -1642,12 +1787,21 @@ function applyStandingOverrides(compId,rows,now){
   out.forEach(r=>delete r._i);
   return out;
 }
+/* v193: group names and the competition's own zones, kept beside the rows */
+const sbbTableInfo=new Map();
+const sbbTableFailed=new Set();
 async function fetchStandings(compId, live){
   const url=API_BASE+'/standings/?'+COMMON+'&competitions='+compId+'&live='+(live===false?'false':'true');
   const data=await fetchJson(url);
+  if(data) sbbTableFailed.delete(Number(compId)); else sbbTableFailed.add(Number(compId));
   const st0=data&&data.standings&&data.standings[0];
   const rows=st0&&st0.rows;
   if(!Array.isArray(rows))return null;
+  sbbTableInfo.set(Number(compId),{
+    groups:new Map((st0.groups||[]).filter(x=>x&&x.num!=null).map(x=>[Number(x.num),String(x.name||'').trim()])),
+    dests:new Map((st0.destinations||[]).filter(x=>x&&x.num!=null&&x.name).map(x=>[Number(x.num),{name:String(x.name).trim(),type:Number(x.type)||0}])),
+    groupOf:new Map(rows.filter(r=>r&&r.competitor&&r.groupNum!=null).map(r=>[String(r.competitor.id),Number(r.groupNum)]))
+  });
   // 365 sometimes lists a points deduction (standings[0].pointsDeductions) without applying it to row.points
   // (e.g. Marseille, Ligue 1, -1 on 17/12/2026). Apply it only when the row still equals 3W+D.
   const dedBy={};
@@ -1747,6 +1901,59 @@ function deductFootnoteHtml(cid, rows){
   });
   return bits.length?'<div class="board-fn">'+bits.join('')+'</div>':'';
 }
+function sbbZoneInfo(info,meta,dest,pos,total){
+  const d=info&&dest!=null?info.dests.get(Number(dest)):null;
+  if(!d) return zoneInfo(meta,dest,pos,total);
+  let label=d.name.replace(/^(\d{4})\s+(.+)$/,'$2 $1');
+  label=label.replace(/^UEFA Euro\s*(\d{4})?$/i,(m,y)=>'יורו'+(y?' '+y:''));
+  let cls={1:'z1',2:'z1',4:'z2',6:'z2',7:'z2',8:'z1',10:'z4',9:'z2',11:'z3',3:'zrel',5:'zdown',0:'z3'}[d.type];
+  if(/פלייאוף עליון/.test(label)) cls='z1';
+  if(/^פלייאוף תחתון/.test(label)) cls='z2';
+  if(!cls){ const f=zoneInfo(meta,dest,pos,total); cls=f?f.cls:'z3'; }
+  return {cls,label};
+}
+function sbbGroupName(cid,name,num){
+  const he=['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ז׳','ח׳','ט׳','י׳','י״א','י״ב'];
+  const m=/^Group\s+([A-L])$/i.exec(name||'');
+  if(m) return 'בית '+he[m[1].toUpperCase().charCodeAt(0)-65];
+  if(!name) return 'בית '+num;
+  if(Number(cid)===8248&&LEAGUES[8248]) return LEAGUES[8248].name+' '+name;
+  return name;
+}
+/* splits a table into its groups; the group of a highlighted team comes first */
+function sbbTableGroups(rows,info,cid,hi){
+  if(!info||info.groupOf.size===0) return [{title:'',rows}];
+  const by=new Map();
+  rows.forEach(r=>{ const k=info.groupOf.get(String(r.id))||0; if(!by.has(k)) by.set(k,[]); by.get(k).push(r); });
+  const keys=[...by.keys()].filter(k=>k).sort((a,b)=>a-b);
+  if(keys.length<2) return [{title:'',rows}];
+  const out=keys.map(k=>({title:sbbGroupName(cid,info.groups.get(k),k),rows:by.get(k)}));
+  if(by.has(0)) out.push({title:'ללא בית',rows:by.get(0)});
+  if(hi&&hi.size){ const hot=gr=>gr.rows.some(r=>hi.has(String(r.id)))?0:1; out.sort((a,b)=>hot(a)-hot(b)); }
+  return out;
+}
+/* only competitions that have a table; Israeli and major leagues first */
+const SBB_TABLE_GROUPS=[
+  ['ישראל',[42,43,8248,546,53]],
+  ['ליגות בכירות',[7,11,17,25,35]],
+  ['מפעלים אירופיים',[572,573,7685]],
+  ['עוד ליגות באירופה',[57,73,78,98,61,1,26,18]],
+  ['נבחרות',[7016,6071,5421]]
+];
+function sbbLeaguePickHtml(cid,sub){
+  const cur=LEAGUES[cid]||{name:'בחירת ליגה'};
+  const mark=id=>{
+    const flag=(LEAGUES[id]&&LEAGUES[id].flag)||'';
+    return '<span class="lg-mark">'+leagueLogoImg(id)+(flag?'<span class="lg-flag">'+flag+'</span>':'')+'</span>';
+  };
+  return '<div class="league-pick">'+
+    '<button type="button" class="lp-btn" aria-expanded="false" aria-haspopup="listbox">'+
+      (LEAGUES[cid]?mark(cid):'')+'<span class="lp-cur"><b>'+esc(cur.name)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</span><i class="lp-chev" aria-hidden="true"></i></button>'+
+    '<div class="lp-menu" role="listbox" aria-label="בחירת ליגה" hidden>'+
+      SBB_TABLE_GROUPS.map(([t,ids])=>'<div class="lp-group" role="group" aria-label="'+t+'"><div class="lp-group-t" aria-hidden="true">'+t+'</div>'+
+        ids.filter(id=>LEAGUES[id]).map(id=>'<button type="button" class="lp-item'+(id===Number(cid)?' on':'')+'" data-league="'+id+'" role="option" aria-selected="'+(id===Number(cid))+'">'+mark(id)+'<span>'+esc(LEAGUES[id].name)+'</span></button>').join('')+'</div>').join('')+
+    '</div></div>';
+}
 function standingsBoardHtml(rows,opts){
   opts=opts||{};
   const meta=opts.meta||{name:'ליגה',group:''};
@@ -1756,9 +1963,12 @@ function standingsBoardHtml(rows,opts){
   const total=rows.length;
   const zones=[];
   const seen=new Set();
-  const body=rows.map((r,i)=>{
+  const info=sbbTableInfo.get(Number(cid));
+  const grps=sbbTableGroups(rows,info,cid,hi);
+  const gHead=gr=>gr.title?'<div class="board-grp">'+esc(gr.title)+'</div>':'';
+  const cardRow=(r,i,all)=>{
     const pos=Number(r.pos||i+1);
-    const z=zoneInfo(meta,r.dest,pos,total);
+    const z=sbbZoneInfo(info,meta,r.dest,pos,all.length);
     if(z&&!seen.has(z.label)){ seen.add(z.label); zones.push(z); }
     const gd=(r.gf||0)-(r.ga||0);
     const id=String(r.id||'');
@@ -1786,11 +1996,12 @@ function standingsBoardHtml(rows,opts){
         '<div class="br-goals"><span>שערים</span><b dir="ltr">'+(r.gf||0)+' : '+(r.ga||0)+'</b></div>'+
         next+
       '</div></article>';
-  }).join('');
-  const nums=rows.map((r,i)=>{
+  };
+  grps.forEach(gr=>gr.rows.forEach((r,i)=>{ const z=sbbZoneInfo(info,meta,r.dest,Number(r.pos||i+1),gr.rows.length); if(z&&!seen.has(z.label)){ seen.add(z.label); zones.push(z); } }));
+  const numRow=(r,i,all)=>{
     const gd=(r.gf||0)-(r.ga||0);
     const pos=Number(r.pos||i+1);
-    const z=zoneInfo(meta,r.dest,pos,total);
+    const z=sbbZoneInfo(info,meta,r.dest,pos,all.length);
     const id=String(r.id||'');
     const hot=id&&hi.has(id);
     return '<div class="num-row'+(z?' '+z.cls:'')+(hot?' hi':'')+(pos<=3?' rank'+pos:'')+'">'+
@@ -1800,32 +2011,23 @@ function standingsBoardHtml(rows,opts){
       '<span>'+(r.won||0)+'</span><span>'+(r.drawn||0)+'</span><span>'+(r.lost||0)+'</span>'+
       '<span class="'+(gd>0?'up':gd<0?'dn':'')+'">'+(gd>0?'+':'')+gd+'</span>'+
       '<b class="c-pts">'+(r.points||0)+'</b></div>';
-  }).join('');
-  const list=Object.entries(LEAGUES).map(([id,m])=>({id:+id,...m})).sort((a,b)=>b.rank-a.rank);
-  const cur=list.find(l=>l.id===Number(cid))||list[0];
-  const mark=id=>{
-    const flag=(LEAGUES[id]&&LEAGUES[id].flag)||'';
-    return '<span class="lg-mark">'+leagueLogoImg(id)+(flag?'<span class="lg-flag">'+flag+'</span>':'')+'</span>';
   };
-  const pick=opts.picker===false?'':'<div class="league-pick">'+
-    '<button type="button" class="lp-btn" aria-expanded="false" aria-haspopup="listbox">'+
-      mark(cur.id)+'<span>'+esc(cur.name)+'</span><i class="lp-chev" aria-hidden="true"></i></button>'+
-    '<div class="lp-menu" role="listbox" hidden>'+
-      list.map(l=>'<button type="button" class="lp-item'+(l.id===Number(cid)?' on':'')+'" data-league="'+l.id+'" role="option">'+mark(l.id)+'<span>'+esc(l.name)+'</span></button>').join('')+
-    '</div></div>';
+  const nh='<div class="num-head"><span>#</span><span>קבוצה</span><span>מש׳</span><span>נ</span><span>ת</span><span>ה</span><span>הפרש</span><span>נק׳</span></div>';
+  const nums=grps.map(gr=>gHead(gr)+nh+gr.rows.map(numRow).join('')).join('');
+  const ord={z1:0,z4:1,z2:2,z3:3,zdown:4,zrel:5};
+  if(info&&info.dests.size) zones.sort((a,b)=>ord[a.cls]-ord[b.cls]);
   const legend=zones.length?'<div class="board-legend">'+zones.map(z=>'<span class="lg '+z.cls+'">'+esc(z.label)+'</span>').join('')+'</div>':'';
-  return '<section class="board" data-mode="'+mode+'">'+
+  const cardsHead='<div class="br-head" aria-hidden="true"><span class="bh-gd">הפרש</span><span class="bh-pts">נק׳</span></div>';
+  return '<section class="board'+(opts.picker===false?'':' has-pick')+'" data-mode="'+mode+'">'+
     '<div class="board-top">'+
-      '<div class="board-name">'+leagueLogoImg(cid)+'<div><b>'+esc(meta.name)+'</b><small>'+total+' קבוצות</small></div></div>'+
+      (opts.picker===false?'<div class="board-name">'+leagueLogoImg(cid)+'<div><b>'+esc(meta.name)+'</b><small>'+total+' קבוצות</small></div></div>':sbbLeaguePickHtml(Number(cid),total+' קבוצות'))+
       '<div class="board-modes" role="tablist">'+
         '<button type="button" data-tmode="cards"'+(mode==='cards'?' class="on"':'')+'>לוח</button>'+
         '<button type="button" data-tmode="full"'+(mode==='full'?' class="on"':'')+'>מספרים</button>'+
       '</div></div>'+
-    pick+
     legend+
-    '<div class="board-cards">'+body+'</div>'+
+    '<div class="board-cards">'+grps.map(gr=>gHead(gr)+cardsHead+gr.rows.map(cardRow).join('')).join('')+'</div>'+
     '<div class="num-list">'+
-      '<div class="num-head"><span>#</span><span>קבוצה</span><span>מש׳</span><span>נ</span><span>ת</span><span>ה</span><span>הפרש</span><span>נק׳</span></div>'+
       nums+'</div>'+
       (matchFixStyle(), deductFootnoteHtml(cid, rows))+'</section>';
 }
@@ -2472,7 +2674,7 @@ function pickFeatured(games){
 
 /* ===== מנוע שידור חי ===== */
 const prevScores=new Map();
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[c]));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&','<':'<','>':'>','"':'&quot;',"'":'&#39;'}[c]));
 function applyLiveGame(g, raw){
   if(!g||!raw)return g;
   const m=mapGame(raw);
@@ -2647,6 +2849,15 @@ let hlvShownId='';
 const HLV_IL_BIG=new Set(['566','567','562','559','565']);
 const fetchedDays=new Set();
 const dayFetchedAt=new Map();
+const STADIUM_FILE=[
+  [/בלומפילד|bloomfield/i,'/share/stadiums/bloomfield.jpg'],
+  [/סמי.?עופר|sammy.?ofer/i,'/share/stadiums/sammy-ofer.jpg'],
+  [/טדי|teddy/i,'/share/stadiums/teddy.jpg'],
+  [/טרנר|turner/i,'/share/stadiums/turner.jpg'],
+  [/נתניה/i,'/share/stadiums/netanya.jpg'],
+  [/המושבה|הברפלד/i,'/share/stadiums/hamoshava.jpg'],
+  [/רמת.?גן/i,'/share/stadiums/ramat-gan.jpg']
+];
 function leagueList(){
   return Object.entries(LEAGUES).filter(([id])=>{
     const n=Number(id);
@@ -2797,14 +3008,17 @@ function stampUpdated(){}
 const modal=document.getElementById('team-modal');
 const sheet=document.getElementById('team-sheet');
 modal.addEventListener('click',e=>{if(e.target===modal)closeTeam()});
-function closeTeam(){
+/* v193: one history entry per sheet level; Back closes the top level only */
+function sbbCloseSheetUi(){
+  sbbCloseMenu();
+  sbbSheetGen++;
   if(sheetStack.length){
     const prev=sheetStack.pop();
     sheet.innerHTML=prev.html;
-    sheet.classList.toggle('ov2-sheet', !!prev.html && prev.html.indexOf('ov2-actions')>=0);
+    sheet.classList.toggle('ov2-sheet', !!prev.html && prev.html.indexOf('data-mtop')>=0);
     sheet.scrollTop=prev.scroll||0;
-    if(prev.openingId!=null) openingId=prev.openingId;
-    if(prev.hash && location.hash!==prev.hash) history.replaceState(null,'',prev.hash);
+    openingId=prev.openingId!=null?prev.openingId:null;
+    if(prev.detail) lastDetail=prev.detail;
     return;
   }
   openingId=null;
@@ -2813,14 +3027,35 @@ function closeTeam(){
   modal.setAttribute('aria-hidden','true');
   document.body.style.overflow='';
   document.body.classList.remove('sheet-open');
-  if(/^#match\//.test(location.hash)) history.replaceState(null,'','#home');
-  if(lastFocus) try{lastFocus.focus()}catch{}
+  if(sbbPageY!=null && Math.abs((window.scrollY||0)-sbbPageY)>2) sbbJump(sbbPageY);
+  if(lastFocus) try{lastFocus.focus({preventScroll:true})}catch{}
+}
+function closeTeam(){
+  if(!modal.classList.contains('open')) return;
+  sbbCloseSheetUi();
+  sbbPopLayer();
 }
 const sheetStack=[];
+let sbbSheetGen=0, sbbPageY=null;
+function sbbOpenSheet(hash){
+  sbbSheetGen++;
+  if(!modal.classList.contains('open')){ sheetStack.length=0; sbbDirect=false; sbbPageY=window.scrollY||0; }
+  else pushSheet();
+  sbbPushLayer(hash);
+  return sbbSheetGen;
+}
 function pushSheet(){
   if(modal.classList.contains('open') && sheet.innerHTML){
-    sheetStack.push({html:sheet.innerHTML, scroll:sheet.scrollTop, openingId, hash:location.hash});
+    sbbCloseMenu();
+    sheetStack.push({html:sheet.innerHTML, scroll:sheet.scrollTop, openingId, hash:location.hash, detail:lastDetail, gen:sbbSheetGen});
   }
+}
+/* paint a late result into the level that asked for it, even if another level is on top */
+function sbbPaint(gen, html, resetScroll){
+  if(gen===sbbSheetGen && modal.classList.contains('open')){ sheet.innerHTML=html; if(resetScroll) sheet.scrollTop=0; return true; }
+  const lv=sheetStack.find(x=>x.gen===gen);
+  if(lv){ lv.html=html; if(resetScroll) lv.scroll=0; }
+  return false;
 }
 let lastFocus=null;
 document.addEventListener('keydown',e=>{
@@ -3107,8 +3342,9 @@ function careerHtml(wiki){
   ).join('');
 }
 async function openTeam(tid,tname){
-  pushSheet();
-  lastFocus=document.activeElement; modal.classList.add('open'); modal.setAttribute('aria-hidden','false');
+  if(!modal.classList.contains('open')) lastFocus=document.activeElement;
+  const gen=sbbOpenSheet(); openingId=null; sheet.classList.remove('ov2-sheet'); sheet.scrollTop=0;
+  modal.classList.add('open'); modal.setAttribute('aria-hidden','false');
   document.body.style.overflow='hidden';
   document.body.classList.add('sheet-open');
   sheet.innerHTML=teamHeroHtml(tid,tname)+kickLoader();
@@ -3204,8 +3440,7 @@ async function openTeam(tid,tname){
   }else{
     html+='<div class="glass state-msg" style="margin-bottom:24px">אין סגל זמין</div>';
   }
-  sheet.innerHTML=html;
-  sheet.scrollTop=0;
+  sbbPaint(gen,html,true);
 }
 window.closeTeam=closeTeam;
 
@@ -3330,16 +3565,22 @@ function parseMinute(t){
   const extra=s.match(/\+\s*(\d+)/);
   return (m?+m[1]:0)+(extra?+extra[1]:0);
 }
-function xgChartHtml(shots){
+function xgChartHtml(shots,totH,totA){
   if(!shots||!shots.length)return'';
   const pts=shots.map(s=>({m:parseMinute(s.time),xg:+s.xg||0,n:s.competitorNum})).sort((a,b)=>a.m-b.m);
   const maxM=Math.max(45,...pts.map(p=>p.m),1);
   let h=0,a=0;
   const H=[[0,0]],A=[[0,0]];
+  /* v193: scale the curves so they end on the same xG totals shown in the table */
+  if(totH!=null&&totA!=null){
+    const sh=xgFromShots(shots,1), sa=xgFromShots(shots,2);
+    pts.forEach(p=>{ const s=p.n===1?sh:sa; p.xg=s?p.xg*((p.n===1?totH:totA)/s):0; });
+  }
   pts.forEach(p=>{
     if(p.n===1){h+=p.xg;H.push([p.m,h]);A.push([p.m,a])}
     else {a+=p.xg;A.push([p.m,a]);H.push([p.m,h])}
   });
+  if(totH!=null&&totA!=null){ h=+totH||0; a=+totA||0; }
   H.push([maxM,h]);A.push([maxM,a]);
   const maxY=Math.max(h,a,0.4);
   const W=320,Ht=118;
@@ -3645,10 +3886,7 @@ function matchHeroHtml(g, game){
     '</div>'+statusHtml+lu+'</div>';
 }
 function recentPulse(recent, teamId){
-  const list=(recent||[]).filter(rg=>{
-    const h=rg.homeCompetitor||{}, a=rg.awayCompetitor||{};
-    return h.score!=null && a.score!=null;
-  }).slice(0,5);
+  const list=(recent||[]).filter(sbbPlayed).slice(0,5);
   let gf=0,ga=0,w=0,d=0,l=0,cs=0;
   const lines=list.map(rg=>{
     const h=rg.homeCompetitor||{}, a=rg.awayCompetitor||{};
@@ -3664,7 +3902,8 @@ function recentPulse(recent, teamId){
   return {n:list.length, gf, ga, w, d, l, cs, avgGf:(list.length?(gf/n).toFixed(1):'—'), avgGa:(list.length?(ga/n).toFixed(1):'—'), lines};
 }
 function formDots(recent, teamId){
-  if(!recent||!recent.length)return'';
+  recent=(recent||[]).filter(sbbPlayed);
+  if(!recent.length)return'';
   return '<div class="form-row" dir="ltr">'+recent.slice(0,5).map(rg=>{
     const h=rg.homeCompetitor||{},a=rg.awayCompetitor||{};
     const isHome=String(h.id)===String(teamId);
@@ -3684,8 +3923,17 @@ function h2hMeetingsOf(g, meetings){
     const h=m.homeCompetitor||{}, a=m.awayCompetitor||{};
     const ids=new Set([String(h.id),String(a.id)]);
     if(!ids.has(hid)||!ids.has(aid)) return false;
-    return m.statusGroup===4 || (h.score!=null && a.score!=null);
-  });
+    return sbbPlayed(m);
+  }).sort((x,y)=>new Date(y.startTime||0)-new Date(x.startTime||0));
+}
+/* v193: only games that were actually played (365 sends -1 for scheduled ones) */
+function sbbPlayed(m){
+  if(!m) return false;
+  const h=m.homeCompetitor||{}, a=m.awayCompetitor||{};
+  if(h.score==null||a.score==null||!(Number(h.score)>=0)||!(Number(a.score)>=0)) return false;
+  if(m.statusGroup!=null && Number(m.statusGroup)!==4) return false;
+  if(isStoppedGame(m)) return false;
+  return !(m.startTime && new Date(m.startTime).getTime()>Date.now());
 }
 function h2hRowHtml(m){
   const h=m.homeCompetitor||{}, a=m.awayCompetitor||{};
@@ -3942,7 +4190,7 @@ function buildMatchStats(g, game, memMap){
     '<div class="glass bc-cell"><div class="k">הובקעו</div><div class="v">'+Math.round(stNum(hBag,87))+' – '+Math.round(stNum(aBag,87))+'</div></div>'+
     '<div class="glass bc-cell"><div class="k">הוחמצו</div><div class="v">'+Math.round(stNum(hBag,36))+' – '+Math.round(stNum(aBag,36))+'</div></div>'+
     '</div>';
-  return {html:xgChartHtml(shots)+'<div class="glass st-box">'+head+rows+'</div>'+bc+map, strip, has:true};
+  return {html:'<div class="glass st-box">'+head+rows+'</div>'+xgChartHtml(shotOnly.filter(s=>+s.xg>0),xgH,xgA)+bc+map, strip:'', has:true, live:true};
 }
 async function loadPreMatchBundle(g){
   try{
@@ -4020,25 +4268,22 @@ function preMatchStatsHtml(g, game, bundle){
     '<div class="glass ls-cell"><div class="k">שערים</div><div class="v"><span>'+(hr?hr.gf:'—')+'</span><span>'+(ar?ar.gf:'—')+'</span></div></div>'+
     '</div>':'';
   let extra='';
-  if(formH||formA){
+  const pulseH=recentPulse(homeRecent, g.home.id);
+  const pulseA=recentPulse(awayRecent, g.away.id);
+  if((formH||formA)&&!(pulseH.lines.length||pulseA.lines.length)){
     extra+='<div class="glass pre-form">'+
       '<div class="form-team"><button type="button" class="form-who team-open" data-tid="'+(g.home.id||'')+'" data-tname="'+esc(g.home.name)+'">'+logoImg(g.home.id,'tlogo')+'<span>'+esc(g.home.name)+'</span></button>'+(formH||'')+'</div>'+
       '<div class="form-team"><button type="button" class="form-who team-open" data-tid="'+(g.away.id||'')+'" data-tname="'+esc(g.away.name)+'">'+logoImg(g.away.id,'tlogo')+'<span>'+esc(g.away.name)+'</span></button>'+(formA||'')+'</div>'+
       '</div>';
   }
   if(rec.w+rec.d+rec.l){
-    extra+='<div class="bc-row">'+
+    extra+='<div class="pos-title" style="padding-inline:18px">מאזן המפגשים</div><div class="bc-row">'+
       '<div class="glass bc-cell"><div class="k">נצ׳ '+esc(shortName(g.home.name,10))+'</div><div class="v">'+rec.w+'</div></div>'+
       '<div class="glass bc-cell"><div class="k">תיקו</div><div class="v">'+rec.d+'</div></div>'+
       '<div class="glass bc-cell"><div class="k">נצ׳ '+esc(shortName(g.away.name,10))+'</div><div class="v">'+rec.l+'</div></div>'+
       '</div>';
   }
-  if(last){
-    const hh=last.homeCompetitor||{}, aa=last.awayCompetitor||{};
-    const dt=last.startTime?new Date(last.startTime).toLocaleDateString('he-IL',{day:'numeric',month:'short',year:'numeric',timeZone:TZ}):'';
-    extra+='<div class="glass pre-last"><div class="k">מפגש אחרון'+(dt?' · '+esc(dt):'')+'</div>'+
-      '<div class="v" dir="ltr">'+(aa.score??'-')+' – '+(hh.score??'-')+'</div></div>';
-  }
+
   const bo=(game&&game.bestOdds&&game.bestOdds[0])||null;
   if(bo&&bo.options&&bo.options.length>=3){
     /* v165: הגריד RTL — התא הראשון מימין = הבית */
@@ -4056,8 +4301,6 @@ function preMatchStatsHtml(g, game, bundle){
       '<div class="glass odds-cell"><div class="ol">'+esc(g.away.name)+'</div><div class="ov">'+(g.odds.away??'—')+'</div></div>'+
       '</div>';
   }
-  const pulseH=recentPulse(homeRecent, g.home.id);
-  const pulseA=recentPulse(awayRecent, g.away.id);
   if(pulseH.n||pulseA.n){
     if(!body){
       body+=row('שערים ב־5 האחרונים', pulseH.gf, pulseA.gf)+
@@ -4119,10 +4362,10 @@ function preMatchStatsHtml(g, game, bundle){
       }).join('')+'</div>';
   }
   if(!body && !extra) return {html:'<div class="glass state-msg">אין סטטיסטיקה עדיין</div>', strip:'', has:false};
-  const title='<div class="pos-title" style="padding-inline:18px">לפני השריקה</div>';
-  return {html:title+(body?'<div class="glass st-box">'+head+body+'</div>':'')+extra, strip, has:true};
+  const title=body?'<div class="pos-title" style="padding-inline:18px">לפני השריקה</div>':'';
+  return {html:title+(body?'<div class="glass st-box">'+head+body+'</div>':'')+extra, strip:'', has:true, votes:!!(pred&&pred.options&&pred.showVotes), odds:!!((bo&&bo.options&&bo.options.length>=3)||g.odds)};
 }
-async function buildMatchDetail(g){
+async function buildMatchDetail(g, inSheet){
   const ttl=g.isLive?8000:60000;
   const preP=loadPreMatchBundle(g); /* v162: כושר וראש-בראש גם בסקירה של משחק חי/שהסתיים */
   const data = await fetchJson(API_BASE+'/game/?'+COMMON+'&gameId='+g.id+(g.isLive?'&_='+Math.floor(Date.now()/ttl):''), ttl);
@@ -4346,8 +4589,11 @@ async function buildMatchDetail(g){
   lastDetail = {g, game, memMap, homeL, awayL, pitch, ratings, bench:lineupExtras, spicy:spicyStatsLines(g, game)};
   ov2Store.set(String(g.id), {g, game, bundle:preBundle});
   const startTab = 'overview';
-  const spicyHtml=(lastDetail.spicy&&lastDetail.spicy.length)
-    ? '<div class="glass spicy-box">'+lastDetail.spicy.map(t=>'<div class="spicy-line">'+esc(t)+'</div>').join('')+'</div>'
+  lastDetail.statsOk=!!stats.has; lastDetail.lineupOk=!!hasPitch;
+  /* v193: each fact once per view — drop summary lines that repeat a block of the same view */
+  const spicySeen=(lastDetail.spicy||[]).filter(t=>!((stats.live||stats.votes)&&/מהמצביעים עם/.test(t)) && !(stats.odds&&/פייבוריטית בווינר/.test(t)));
+  const spicyHtml=spicySeen.length
+    ? '<div class="glass spicy-box">'+spicySeen.map(t=>'<div class="spicy-line">'+esc(t)+'</div>').join('')+'</div>'
     : '';
   return '<div class="fx-wrap" data-gid="'+g.id+'">'+
     '<div class="fx-tabs">'+
@@ -4358,7 +4604,7 @@ async function buildMatchDetail(g){
       '<button type="button" class="fx-tab" data-fx-tab="table">טבלה</button>'+
     '</div>'+
     '<div class="fx-panel'+(startTab==='overview'?' on':'')+'" data-fx-panel="overview">'+ov2OverviewHtml(g, game, preBundle, events, meta)+ifTable+'</div>'+
-    '<div class="fx-panel'+(startTab==='stats'?' on':'')+'" data-fx-panel="stats">'+tabShareBtn('stats')+spicyHtml+(stats.strip||'')+stats.html+'</div>'+
+    '<div class="fx-panel'+(startTab==='stats'?' on':'')+'" data-fx-panel="stats">'+(inSheet?'':tabShareBtn('stats'))+spicyHtml+(stats.strip||'')+stats.html+'</div>'+
     '<div class="fx-panel'+(startTab==='lineup'?' on':'')+'" data-fx-panel="lineup"'+(startTab==='lineup'?'':' data-lazy="lineup"')+'>'+(startTab==='lineup'?lineupHead(tabShareBtn('lineup'),pitch)+ratings+lineupExtras:'')+'</div>'+
     '<div class="fx-panel" data-fx-panel="h2h">'+h2h+'</div>'+
     '<div class="fx-panel" data-fx-panel="table" data-lazy-table="1">'+kickLoader(1)+'</div>'+
@@ -4388,51 +4634,64 @@ async function loadFeatured(quiet){
 /* ===== דף משחק בלחיצה — לכל משחק באתר ===== */
 const matchHtmlCache=new Map();
 let openingId=null;
-async function openMatch(gid){
+function sbbErrHtml(msg, kind, id){
+  return '<div class="glass state-msg sbb-err" role="alert"><p>'+esc(msg)+'</p><button type="button" class="chip on" data-sbb-retry="'+kind+'" data-sbb-id="'+esc(id==null?'':String(id))+'">נסה שוב</button></div>';
+}
+function matchFallback(g, gid, msg){
+  const names=g&&g.home&&g.away?'<h2 class="mtop-fallback-title" id="sheet-title">'+esc(g.home.name||'')+' – '+esc(g.away.name||'')+'</h2>':'';
+  return mtopHtml(g,false)+'<div class="mtop-fallback">'+names+sbbErrHtml(msg,'match',gid)+'</div>';
+}
+function matchLoading(g){
+  let hero='';
+  if(g){ try{ hero=matchHeroHtml(g); }catch(e){ console.warn('match hero', e); hero=''; } }
+  return mtopHtml(g,false)+hero+kickLoader();
+}
+async function openMatch(gid, how){
   gid=String(gid||'');
   if(!gid)return;
-  if(openingId===gid && modal.classList.contains('open') && document.querySelector('.fx-wrap[data-gid="'+gid+'"]')) return;
+  how=how&&how.target?{}:(how||{});
+  const open=modal.classList.contains('open');
+  if(openingId===gid && open && sheet.querySelector('.fx-wrap') && !how.retry) return;
+  if(!open){ lastFocus=document.activeElement; sheetStack.length=0; sbbPageY=window.scrollY||0; sbbDirect=false; }
+  let gen;
+  if(how.retry && open){ gen=++sbbSheetGen; }
+  else if(how.direct){ gen=++sbbSheetGen; sbbDirect=true; }
+  else if(how.reuse){ gen=++sbbSheetGen; if(open) pushSheet(); }
+  else gen=sbbOpenSheet('#match/'+gid);
   openingId=gid;
-  if(!modal.classList.contains('open')) sheetStack.length=0;
   sheet.classList.add('ov2-sheet');
-  let g=gamesById.get(gid);
-  const closeBtn='<div style="display:flex;justify-content:flex-end;padding:14px 16px 0"><button class="team-close" onclick="closeTeam()" aria-label="סגור">\u2715</button></div>';
-  lastFocus=document.activeElement; modal.classList.add('open'); modal.setAttribute('aria-hidden','false');
+  modal.classList.add('open'); modal.setAttribute('aria-hidden','false');
   document.body.style.overflow='hidden';
   document.body.classList.add('sheet-open');
-  if(location.hash!=='#match/'+gid) history.pushState(null,'','#match/'+gid);
-  if(!g){
-    sheet.innerHTML=closeBtn+kickLoader();
-    const data=await fetchJson(API_BASE+'/game/?'+COMMON+'&gameId='+gid+'&_='+Math.floor(Date.now()/8000), 8000);
-    const raw=data&&(data.game||((data.games||[])[0]));
-    if(raw) g=mapGame(raw);
-  }
-  if(!g){
-    sheet.innerHTML=closeBtn+'<div class="glass state-msg">המשחק לא נמצא<br><button type="button" class="chip on" onclick="closeTeam()">חזרה</button></div>';
-    return;
-  }
-  const cached=matchHtmlCache.get(gid);
-  if(cached && !g.isLive && Date.now()-cached.t<8000 && cached.tv===(g.tv||'')){
-    sheet.innerHTML=cached.html;
-    sheet.classList.add('ov2-sheet');
-    if(cached.detail) lastDetail=cached.detail;
-    sheet.scrollTop=0;
-    fillIpflIfNeeded();
-    return;
-  }
-  sheet.innerHTML=matchHeroHtml(g)+kickLoader();
-  sheet.scrollTop=0;
+  let g=gamesById.get(gid);
   try{
-    const detail=await buildMatchDetail(g);
-    const dg=(lastDetail&&String(lastDetail.g&&lastDetail.g.id)===String(g.id))?lastDetail.game:null;
-    const html=matchHeroHtml(g, dg)+detail+ov2ActionsHtml(g);
-    if(!g.isLive && !/אין הרכב עדיין/.test(html)) matchHtmlCache.set(gid,{t:Date.now(),html,detail:lastDetail,tv:(g.tv||'')});
-    sheet.innerHTML=html;
-    fillIpflIfNeeded();
+    if(!g){
+      sbbPaint(gen,matchLoading(null),true);
+      const data=await fetchJson(API_BASE+'/game/?'+COMMON+'&gameId='+gid+'&_='+Math.floor(Date.now()/8000), 8000);
+      const raw=data&&(data.game||((data.games||[])[0]));
+      if(raw) g=mapGame(raw);
+    }
+    if(!g){ sbbPaint(gen,matchFallback(null,gid,'לא הצלחנו לטעון את המשחק'),true); return; }
+    const cached=matchHtmlCache.get(gid);
+    if(cached && !g.isLive && Date.now()-cached.t<8000 && cached.tv===(g.tv||'')){
+      if(sbbPaint(gen,cached.html,true)){ if(cached.detail) lastDetail=cached.detail; fillIpflIfNeeded(); }
+      else sbbKeepDetail(gen,cached.detail);
+      return;
+    }
+    sbbPaint(gen,matchLoading(g),true);
+    const detail=await buildMatchDetail(g, true);
+    const det=(lastDetail&&String(lastDetail.g&&lastDetail.g.id)===gid)?lastDetail:null;
+    const html=mtopHtml(g,true)+matchHeroHtml(g, det?det.game:null)+detail+ov2FootHtml();
+    if(!g.isLive && det && !/אין הרכב עדיין/.test(html)) matchHtmlCache.set(gid,{t:Date.now(),html,detail:det,tv:(g.tv||'')});
+    if(sbbPaint(gen,html,false)) fillIpflIfNeeded();
+    else sbbKeepDetail(gen,det);
   }catch(err){
-    sheet.innerHTML=closeBtn+matchHeroHtml(g)+'<div class="glass state-msg">לא הצלחנו לטעון את המשחק<button type="button" class="chip on" onclick="matchHtmlCache.delete(\''+gid+'\');openMatch(\''+gid+'\')">נסה שוב</button></div>';
+    console.warn('openMatch', err);
+    matchHtmlCache.delete(gid);
+    sbbPaint(gen,matchFallback(g,gid,'לא הצלחנו לפתוח את המשחק'),true);
   }
 }
+function sbbKeepDetail(gen,det){ const lv=sheetStack.find(x=>x.gen===gen); if(lv&&det) lv.detail=det; }
 document.addEventListener('click',e=>{
   const b=e.target.closest('.match-open');
   if(!b||!b.dataset.gid)return;
@@ -4447,12 +4706,17 @@ document.addEventListener('click',e=>{
   const tab=t.dataset.fxTab;
   const pan=wrap.querySelector('[data-fx-panel="'+tab+'"]');
   if(tab==='lineup' && pan && pan.dataset.lazy==='lineup' && lastDetail){
-    pan.innerHTML=lineupHead(tabShareBtn('lineup'),lastDetail.pitch||'')+(lastDetail.ratings||'')+(lastDetail.bench||'');
+    pan.innerHTML=lineupHead(sheet.contains(pan)?'':tabShareBtn('lineup'),lastDetail.pitch||'')+(lastDetail.ratings||'')+(lastDetail.bench||'');
     delete pan.dataset.lazy;
   }
   if(tab==='h2h' && pan && pan.querySelector('[data-lazy-h2h]')) fillH2h(wrap.dataset.gid, pan);
   if(tab==='table' && pan && pan.dataset.lazyTable){ delete pan.dataset.lazyTable; fillMatchTable(wrap.dataset.gid, pan); }
   fillIpflIfNeeded();
+  if(sheet.contains(t)){
+    const tabs=wrap.querySelector('.fx-tabs');
+    const off=tabs?tabs.getBoundingClientRect().top-wrap.getBoundingClientRect().top:0;
+    if(off>1) sheet.scrollTop-=off;
+  }
 });
 function fillIpflIfNeeded(){
   const pan=sheet.querySelector('[data-fx-panel="stats"].on');
@@ -4466,9 +4730,10 @@ async function fillH2h(gid, pan){
   const h2hData=await fetchJson(API_BASE+'/games/h2h/?'+COMMON+'&gameId='+gid, 120000);
   const h2hGame=h2hData&&h2hData.game;
   const g=(lastDetail&&lastDetail.g)||gamesById.get(String(gid));
+  if(!h2hData&&g){pan.innerHTML=sbbErrHtml('לא הצלחנו לטעון את המפגשים','h2h',gid);return}
   if(!h2hGame||!g){pan.innerHTML='<div class="glass state-msg">אין מפגשים</div>';return}
-  const homeRecent=(h2hGame.homeCompetitor&&h2hGame.homeCompetitor.recentGames)||[];
-  const awayRecent=(h2hGame.awayCompetitor&&h2hGame.awayCompetitor.recentGames)||[];
+  const homeRecent=((h2hGame.homeCompetitor&&h2hGame.homeCompetitor.recentGames)||[]).filter(sbbPlayed);
+  const awayRecent=((h2hGame.awayCompetitor&&h2hGame.awayCompetitor.recentGames)||[]).filter(sbbPlayed);
   const meetings=h2hMeetingsOf(g, h2hGame.h2hGames||[]);
   let h2h='';
   if(homeRecent.length||awayRecent.length){
@@ -4944,7 +5209,8 @@ async function fillMatchTable(gid, pan){
   const g=(lastDetail&&lastDetail.g)||gamesById.get(String(gid));
   const cid=g&&g.competitionId;
   if(!cid){ pan.innerHTML='<div class="glass state-msg">אין טבלה למשחק הזה</div>'; return; }
-  const rows=await fetchStandings(cid, false).catch(()=>null);
+  const rows=await fetchStandings(cid, false).catch(()=>{ sbbTableFailed.add(Number(cid)); return null; });
+  if((!rows||!rows.length)&&sbbTableFailed.has(Number(cid))){ pan.innerHTML=sbbErrHtml('לא הצלחנו לטעון את הטבלה','mtable',gid); return; }
   if(!rows||!rows.length){ return fillCupTable(gid, g, pan); }
   const meta=LEAGUES[cid]||{name:g.competition||'ליגה',group:''};
   const hi=new Set([String(g.home&&g.home.id||''), String(g.away&&g.away.id||'')].filter(Boolean));
@@ -4964,8 +5230,9 @@ function calcAge(birth){
 }
 async function openPlayer(aid,aname,role){
   if(!aid)return;
-  pushSheet();
-  lastFocus=document.activeElement; modal.classList.add('open'); modal.setAttribute('aria-hidden','false');
+  if(!modal.classList.contains('open')) lastFocus=document.activeElement;
+  const gen=sbbOpenSheet(); openingId=null; sheet.classList.remove('ov2-sheet');
+  modal.classList.add('open'); modal.setAttribute('aria-hidden','false');
   document.body.style.overflow='hidden';
   document.body.classList.add('sheet-open');
   const closeBtn='<button class="team-close" onclick="closeTeam()" aria-label="סגור">✕</button>';
@@ -5096,14 +5363,23 @@ async function openPlayer(aid,aname,role){
     }
   }
   const empty=(!facts&&!wikiHtml&&!matchPerf&&!career)?'<div class="glass state-msg">אין מידע נוסף</div>':'';
-  sheet.innerHTML='<div class="team-hero">'+playerImg(aid,aname,58)+'<h3>'+esc(aname)+'</h3>'+closeBtn+'</div>'+matchPerf+heat+cmp+facts+career+recent+wikiHtml+empty+'<div style="height:20px"></div>';
+  sbbPaint(gen,'<div class="team-hero">'+playerImg(aid,aname,58)+'<h3>'+esc(aname)+'</h3>'+closeBtn+'</div>'+matchPerf+heat+cmp+facts+career+recent+wikiHtml+empty+'<div style="height:20px"></div>',false);
 }
 document.addEventListener('click',e=>{
   const p=e.target.closest('.player-open');
   if(p&&p.dataset.aid){e.stopPropagation();openPlayer(p.dataset.aid,p.dataset.aname,p.dataset.role)}
 });
+function sbbSyncHome(){
+  const down=sbbDown&&!(lastTodayGames||[]).length;
+  const home=document.getElementById('page-home');
+  if(home) home.classList.toggle('sbb-down',down);
+  const ab=document.getElementById('abroad-all');
+  if(ab) ab.classList.toggle('sbb-off',!(lastAbroadMatches||[]).length);
+}
 async function tick(){
   const p=await fetchTodayGames();
+  const wasDown=sbbDown;
+  sbbDown=!!p&&p.source==='down';
   lastTodayGames=p.games||[];
   if(lastTodayGames.length){
     const byId=new Map((calGames||[]).map(g=>[String(g.id),g]));
@@ -5126,6 +5402,8 @@ async function tick(){
     }
   }
   stampUpdated(p);
+  sbbSyncHome();
+  if(wasDown&&!sbbDown) sbbReloadSide();
   const stale=document.getElementById('stale-bar');
   if(stale) stale.classList.toggle('on', !p || p.source==='demo' || p.source==='down' || (p.source==='cache' && Date.now()-(p.fetchedAt||0)>10*60*1000));
 }
@@ -5149,7 +5427,7 @@ renderFavBar();
   }catch{}
 })();
 tick();
-bootFromHash();
+/* v193: bootFromHash() runs at the end of startSportbb, after every declaration is initialised */
 (function liveLoop(){
   const delay=(lastTodayGames||[]).some(g=>g.isLive)?8000:22000;
   setTimeout(async()=>{
@@ -5222,6 +5500,8 @@ function renderDayStrip(){
       '<div class="dw">'+dw+'</div><div class="dn">'+dd+'</div>'+
       '<div class="dm">'+d.toLocaleDateString('he-IL',{month:'short'})+'</div></button>';
   }
+  const keepX=strip.scrollLeft, sameDay=String(strip.dataset.day)===String(calDay);
+  strip.dataset.day=String(calDay);
   strip.innerHTML=out;
   strip.querySelectorAll('.day-chip').forEach(b=>b.addEventListener('click',()=>{
     calDay=+b.dataset.day;renderDayStrip();
@@ -5230,7 +5510,12 @@ function renderDayStrip(){
     loadDay(calDay,true).then(()=>{renderDayStrip();renderCal();renderResults()});
   }));
   const on=strip.querySelector('.day-chip.active');
-  if(on) on.scrollIntoView({inline:'center',block:'nearest',behavior:'auto'});
+  /* v193: scroll the strip sideways only; scrollIntoView also dragged the page back to the top */
+  if(sameDay && keepX) strip.scrollLeft=keepX;
+  else if(on && strip.clientWidth){
+    const a=on.getBoundingClientRect(), b=strip.getBoundingClientRect();
+    strip.scrollLeft+=(a.left+a.width/2)-(b.left+b.width/2);
+  } else if(on) delete strip.dataset.day;
 }
 function filterBySearch(games,q){
   if(!q)return games;
@@ -5264,7 +5549,7 @@ function liveProgressPct(g){
   if(mins==null||mins<0) mins=5;
   return Math.max(4,Math.min(100,Math.round((mins/90)*100)));
 }
-function resultsCardHtml(g){
+function resultsCardHtml(g, withLeague){
   const isLive=!!g.isLive;
   const started=!!g.started;
   const stopped=!!g.isStopped||isStoppedGame(g);
@@ -5286,8 +5571,7 @@ function resultsCardHtml(g){
       (ko?'<span class="rc-done-time" dir="ltr">'+esc(ko)+'</span>':'')+
       tvBlock;
   }else{
-    statusInner='<span class="rc-pre-label">טרם התחיל</span>'+
-      '<span class="rc-kickoff" dir="ltr">'+esc(kickoffOf(g)||g.statusText||'—')+'</span>'+
+    statusInner=      '<span class="rc-kickoff" dir="ltr">'+esc(kickoffOf(g)||g.statusText||'—')+'</span>'+
       tvBlock;
   }
 
@@ -5307,7 +5591,7 @@ function resultsCardHtml(g){
     '</span>'+
   '</span>';
 
-  let leftHtml='';
+  let leftHtml='', oddsHtml='';
   if(started){
     leftHtml='<span class="rc-left"><span class="rc-score-box" dir="ltr">'+
       '<span class="rc-sc rc-sc-h'+(hWin?' is-win':'')+'">'+hScore+'</span>'+
@@ -5316,11 +5600,11 @@ function resultsCardHtml(g){
     '</span></span>';
   }else if(g.odds&&(g.odds.home!=null||g.odds.draw!=null||g.odds.away!=null)){
     const fv=v=>v==null?'–':String(v);
-    leftHtml='<span class="rc-left"><span class="rc-odds" dir="ltr">'+
+    oddsHtml='<span class="rc-odds" dir="ltr">'+
       '<span class="rc-odd-pill"><span class="rc-odd-k">1</span><span class="rc-odd-v">'+esc(fv(g.odds.home))+'</span></span>'+
       '<span class="rc-odd-pill"><span class="rc-odd-k">X</span><span class="rc-odd-v">'+esc(fv(g.odds.draw))+'</span></span>'+
       '<span class="rc-odd-pill"><span class="rc-odd-k">2</span><span class="rc-odd-v">'+esc(fv(g.odds.away))+'</span></span>'+
-    '</span></span>';
+    '</span>';
   }
 
   const progHtml=isLive
@@ -5328,11 +5612,13 @@ function resultsCardHtml(g){
     :'';
 
   return '<button type="button" class="rc-card match-open'+(isLive?' is-live':'')+(isDone?' is-done':'')+'" data-gid="'+g.id+'" aria-label="'+label+'">'+
+    (withLeague===true&&g.competition?'<span class="rc-lg">'+hxLeagueMark(g)+'<span>'+esc(g.competition)+'</span></span>':'')+
     '<span class="rc-main">'+
       '<span class="rc-status">'+statusInner+'</span>'+
       teamsHtml+
       leftHtml+
     '</span>'+
+    oddsHtml+
     progHtml+
   '</button>';
 }
@@ -5390,10 +5676,18 @@ function sectionByHour(games){
   const upcoming=list.filter(g=>!g.isLive&&!g.isDone&&!g.started&&!(g.isStopped||isStoppedGame(g)));
   const done=list.filter(g=>!g.isLive&&!(g.isStopped||isStoppedGame(g))&&(g.isDone||g.started));
   let out='';
-  if(live.length) out+=rcSectionHead('עכשיו במגרשים', live.length, 'live')+'<div class="rc-list">'+live.map(resultsCardHtml).join('')+'</div>';
-  if(upcoming.length) out+=rcSectionHead('בהמשך היום', upcoming.length, 'upcoming')+'<div class="rc-list">'+upcoming.map(resultsCardHtml).join('')+'</div>';
-  if(stopped.length) out+=rcSectionHead('מושהים', stopped.length, 'upcoming')+'<div class="rc-list">'+stopped.map(resultsCardHtml).join('')+'</div>';
-  if(done.length) out+=rcSectionHead('הסתיימו', done.length, 'done')+'<div class="rc-list">'+done.map(resultsCardHtml).join('')+'</div>';
+  const card=g=>resultsCardHtml(g,true);
+  let dayTitle='';
+  if(calDay!==0){
+    const [y,m,d]=jerYmd(calDay).split('-').map(Number);
+    dayTitle=new Date(y,m-1,d,12).toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long'});
+    if(calDay===1) dayTitle='מחר · '+new Date(y,m-1,d,12).toLocaleDateString('he-IL',{day:'numeric',month:'long'});
+    else if(calDay===-1) dayTitle='אתמול · '+new Date(y,m-1,d,12).toLocaleDateString('he-IL',{day:'numeric',month:'long'});
+  }
+  if(live.length) out+=rcSectionHead('עכשיו במגרשים', live.length, 'live')+'<div class="rc-list">'+live.map(card).join('')+'</div>';
+  if(upcoming.length) out+=rcSectionHead(dayTitle||'בהמשך היום', upcoming.length, 'upcoming')+'<div class="rc-list">'+upcoming.map(card).join('')+'</div>';
+  if(stopped.length) out+=rcSectionHead('מושהים', stopped.length, 'upcoming')+'<div class="rc-list">'+stopped.map(card).join('')+'</div>';
+  if(done.length) out+=rcSectionHead(dayTitle&&!upcoming.length?dayTitle:'הסתיימו', done.length, 'done')+'<div class="rc-list">'+done.map(card).join('')+'</div>';
   return out;
 }
 function resultsHtml(games){
@@ -5436,10 +5730,12 @@ async function renderResults(){
       loadDay(calDay).then(()=>{renderDayStrip();renderCal();renderResults()});
       return;
     }
-    box.innerHTML=emptyResults();
+    sbbResultsChrome(false);
+    box.innerHTML=sbbDayFailed.has(calDay)?sbbErrHtml('לא הצלחנו לטעון את המשחקים','day',calDay):emptyResults();
     return;
   }
   setGoalProgress(82);
+  sbbResultsChrome(true);
   paintResultsGroupChips();
   box.innerHTML=resultsHtml(games);
   hydrateGamesMeta(games).then(()=>{
@@ -5450,12 +5746,17 @@ async function renderResults(){
   });
 }
 renderResults.gen=0;
+function sbbResultsChrome(on){
+  const c=document.getElementById('results-group-chips'), s=document.getElementById('share-results');
+  [c,s].forEach(el=>{ if(el) el.classList.toggle('sbb-off',!on); });
+}
 async function loadDay(off, force){
   const age=Date.now()-(dayFetchedAt.get(off)||0);
   if(!force && fetchedDays.has(off) && age<25000) return;
   setGoalProgress(18);
   try{
     const dayGames=await fetchGamesRange(off,off,20000,'fast');
+    if(dayGames&&!dayGames.ok) sbbDayFailed.add(off); else sbbDayFailed.delete(off);
     setGoalProgress(70);
     fetchedDays.add(off);
     dayFetchedAt.set(off, Date.now());
@@ -5472,7 +5773,9 @@ async function loadDay(off, force){
       if(calDay===off && document.getElementById('page-results').classList.contains('visible')) renderResults();
     });
   }catch(e){
-    fetchedDays.delete(off);
+    sbbDayFailed.add(off);
+    fetchedDays.add(off);
+    dayFetchedAt.delete(off);
   }
 }
 let resultsRangeLoading=false;
@@ -6129,6 +6432,11 @@ function roundRect(ctx,x,y,w,h,r){
   ctx.closePath();
 }
 function closeSharePreview(){
+  if(!document.getElementById('share-preview')) return;
+  sbbHidePreview();
+  sbbPopLayer();
+}
+function sbbHidePreview(){
   const el=document.getElementById('share-preview');
   if(!el) return;
   const img=el.querySelector('img');
@@ -6144,7 +6452,8 @@ function showSharePreview(blob, file, title){
     }
     fname=file.name||fname;
   }catch(e){ file=blob; }
-  closeSharePreview();
+  const hadPreview=!!document.getElementById('share-preview');
+  sbbHidePreview();
   const url=URL.createObjectURL(blob);
   const wrap=document.createElement('div');
   wrap.id='share-preview';
@@ -6159,6 +6468,7 @@ function showSharePreview(blob, file, title){
     '</div></div>';
   wrap.addEventListener('click',e=>{ if(e.target===wrap) closeSharePreview(); });
   document.body.appendChild(wrap);
+  if(!hadPreview) sbbPushLayer();
   document.getElementById('sp-close').onclick=closeSharePreview;
   document.getElementById('sp-share').onclick=async()=>{
     const payload={files:[file], title, text:title+' · ספורט BB\nhttps://sportbblive.com/'};
@@ -6172,7 +6482,7 @@ let shareBusy=false, shareBusyAt=0;
 async function shareLineup(ev){
   if(ev){ try{ ev.preventDefault(); ev.stopPropagation(); }catch(e){} }
   if(shareBusy) return;
-  const btn=(ev&&ev.currentTarget&&ev.currentTarget.closest&&ev.currentTarget.closest('.js-share-lineup'))||document.querySelector('.js-share-lineup')||document.getElementById('share-lineup');
+  const btn=(ev&&ev.currentTarget&&ev.currentTarget.closest&&ev.currentTarget.closest('.js-share-lineup'))||document.querySelector('.js-share-lineup')||document.getElementById('share-lineup')||document.querySelector('#team-sheet .mtop-item[data-share="lineup"]');
   const has=l=>l&&l.players&&l.players.length;
   let ctx=lastDetail;
   let g=ctx&&ctx.g;
@@ -6791,15 +7101,7 @@ function h2hRecord(meetings, homeId){
   });
   return {w,d,l};
 }
-const STADIUM_FILE=[
-  [/בלומפילד|bloomfield/i,'/share/stadiums/bloomfield.jpg'],
-  [/סמי.?עופר|sammy.?ofer/i,'/share/stadiums/sammy-ofer.jpg'],
-  [/טדי|teddy/i,'/share/stadiums/teddy.jpg'],
-  [/טרנר|turner/i,'/share/stadiums/turner.jpg'],
-  [/נתניה/i,'/share/stadiums/netanya.jpg'],
-  [/המושבה|הברפלד/i,'/share/stadiums/hamoshava.jpg'],
-  [/רמת.?גן/i,'/share/stadiums/ramat-gan.jpg']
-];
+/* STADIUM_FILE hoisted above paintCache (v193) */
 function stadiumLocalFile(name){
   const n=String(name||'');
   for(const [re,f] of STADIUM_FILE) if(re.test(n)) return f;
@@ -8030,12 +8332,12 @@ document.addEventListener('click',e=>{
   }
   if(e.target.closest('#share-abroad')) { e.preventDefault(); shareAbroad(); }
   const sl=e.target.closest('.js-share-lineup, #share-lineup, .js-tab-share[data-share="lineup"]');
-  if(sl){ e.preventDefault(); e.stopPropagation(); shareLineup(e); return; }
+  if(sl){ e.preventDefault(); e.stopPropagation(); sbbRunShare(shareLineup(e)); return; }
   const ts=e.target.closest('.js-tab-share');
   if(ts){
     e.preventDefault(); e.stopPropagation();
     const kind=ts.getAttribute('data-share');
-    if(kind==='stats') shareStats();
+    if(kind==='stats') sbbRunShare(shareStats());
     else shareMatch(openingId);
   }
 });
@@ -8121,7 +8423,9 @@ async function loadTopScorers(compId){
   const box=document.getElementById('scorers-box');
   if(!box||!compId) return;
   box.innerHTML='';
+  const gen=sbbStatsGen;
   const data=await fetchJson(API_BASE+'/stats/?'+COMMON+'&competitions='+compId, 10*60*1000);
+  if(gen!==sbbStatsGen) return;
   let groups=(data&&data.stats&&data.stats.athletesStats)||[];
   if(!Array.isArray(groups)&&groups&&Array.isArray(groups.tables)) groups=groups.tables;  // 365 changed athletesStats from array to {tables:[...]}
   if(!Array.isArray(groups)||!groups.length) return;
@@ -8141,14 +8445,25 @@ async function loadTopScorers(compId){
 function chipHtml(id,name,active){
   return '<button class="chip'+(active?' on':'')+'" data-id="'+id+'">'+leagueLogoImg(id)+'<span>'+esc(name)+'</span></button>';
 }
+function sbbStatsShell(id,inner){
+  return '<section class="board has-pick is-empty"><div class="board-top">'+sbbLeaguePickHtml(Number(id),'')+'</div></section>'+inner;
+}
 async function loadStats(selectedId){
   const box=document.getElementById('standings-box');
   if(!selectedId) selectedId=42;
+  selectedId=Number(selectedId);
+  const gen=++sbbStatsGen;
+  sbbStatsId=selectedId; sbbStatsFailed=false;
   const meta=LEAGUES[selectedId]||{name:'ליגה',flag:'🏆',group:''};
-  box.innerHTML=kickLoader();
-  const rows=await fetchStandings(selectedId,false);
+  const sc=document.getElementById('scorers-box');
+  if(sc) sc.innerHTML='';
+  box.innerHTML=sbbStatsShell(selectedId,kickLoader());
+  let rows=null;
+  try{ rows=await fetchStandings(selectedId,false); }catch(e){ sbbTableFailed.add(selectedId); }
+  if(gen!==sbbStatsGen) return;
   if(!rows||!rows.length){
-    box.innerHTML='<div class="glass state-msg">אין טבלה</div>';
+    sbbStatsFailed=sbbTableFailed.has(selectedId);
+    box.innerHTML=sbbStatsShell(selectedId, sbbStatsFailed?sbbErrHtml('לא הצלחנו לטעון את הטבלה','stats',selectedId):'<div class="glass state-msg">אין טבלה למפעל הזה</div>');
     return;
   }
   box.innerHTML=standingsBoardHtml(rows,{cid:selectedId,meta,mode:tableMode()});
@@ -8352,6 +8667,7 @@ const HEADLINES_CACHE_KEY='sportbb_headlines_cache';
 async function loadHeadlines(){
   const box=document.getElementById('headlines');
   if(!box) return;
+  const sec=box.closest('.shell');
   const paint=raw=>{
     let items=(raw||[]).filter(isFootballItem);
     if(!items.length) return false;
@@ -8370,6 +8686,7 @@ async function loadHeadlines(){
     let he=items.filter(it=>HE_NEWS_SRC.has(it.src));
     let en=items.filter(it=>!HE_NEWS_SRC.has(it.src)).slice(0,4);
     items=[...he, ...en].slice(0,16);
+    if(sec) sec.classList.remove('sbb-off');
     box.innerHTML=items.map((it,i)=>{
       const img=it.img&&!/^http:\/\//.test(it.img)?it.img:'';
       return '<a class="glass headline-card'+(img?'':' no-img')+'" data-hi="'+i+'" href="'+esc(it.link)+'" target="_blank" rel="noopener">'+
@@ -8383,7 +8700,7 @@ async function loadHeadlines(){
       toHebrew(it.title).then(he=>{
         const card=box.querySelector('[data-hi="'+i+'"]');
         if(!card) return;
-        if(!translationOk(it.title,he)){ card.remove(); return; }
+        if(!translationOk(it.title,he)){ card.remove(); if(sec&&!box.querySelector('.headline-card')) sec.classList.add('sbb-off'); return; }
         const el=card.querySelector('.title');
         if(el) el.textContent=he;
       });
@@ -8418,7 +8735,8 @@ async function loadHeadlines(){
       }));
     }catch{}
   } else if(!box.querySelector('.headline-card')){
-    box.innerHTML='<div class="glass state-msg">אין כותרות כרגע</div>';
+    box.innerHTML='';
+    if(sec) sec.classList.add('sbb-off'); /* v193: no empty section */
   }
 }
 function headlineImgFail(img){
@@ -8488,6 +8806,7 @@ async function loadIsraelisAbroad(){
   if(document.getElementById('page-abroad')&&document.getElementById('page-abroad').classList.contains('visible')) renderAbroadPage();
   try{
     const sq=await fetchJson(API_BASE+'/squads/?'+COMMON+'&competitors='+IL_NT, 30*60*1000);
+    sbbAbroadFailed=!sq;
     let athletes=((sq&&sq.squads&&sq.squads[0])||{}).athletes||[];
     if(!athletes.length){
       athletes=[
@@ -8577,24 +8896,26 @@ async function loadIsraelisAbroad(){
         }))
       }));
     }catch{}
-    paintAbroadHome();
     abroadLoadedAt=Date.now();
     if(document.getElementById('page-abroad')&&document.getElementById('page-abroad').classList.contains('visible')) renderAbroadPage();
   }catch(e){
     console.warn('abroad', e);
     if(!(lastAbroadMatches||[]).length){
-      if(box) box.innerHTML='<div class="glass state-msg">לא הצלחנו לטעון את הישראלים באירופה</div>';
+      sbbAbroadFailed=true;
       const pageBox=document.getElementById('abroad-page-box');
-      if(pageBox) pageBox.innerHTML='<div class="glass state-msg">לא הצלחנו לטעון את המשחקים<button type="button" class="chip on js-abroad-retry" style="margin-top:12px">נסה שוב</button></div>';
+      if(pageBox) pageBox.innerHTML=sbbErrHtml('לא הצלחנו לטעון את המשחקים','abroad','');
     }
   }finally{
     abroadLoading=false;
+    paintAbroadHome();
+    if(sbbAbroadFailed&&!(lastAbroadMatches||[]).length) renderAbroadPage();
   }
 }
 let abroadHomeOpen=false;
 function paintAbroadHome(){
   const box=document.getElementById('abroad-box');
   if(!box) return;
+  const abBtn=document.getElementById('abroad-all'); if(abBtn) abBtn.classList.toggle('sbb-off',!(lastAbroadMatches||[]).length);
   const all=lastAbroadMatches||[];
   if(!all.length){
     box.innerHTML=abroadLoading
@@ -8627,9 +8948,11 @@ function renderAbroadPage(){
   const box=document.getElementById('abroad-page-box');
   if(!box) return;
   const rows=lastAbroadMatches||[];
+  const abShare=document.getElementById('share-abroad'); if(abShare) abShare.classList.toggle('sbb-off',!abroadShareGames().length);
   if(!rows.length){
     box.innerHTML=abroadLoading
       ? '<div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div>'
+      : sbbAbroadFailed?sbbErrHtml('לא הצלחנו לטעון את המשחקים','abroad','')
       : '<div class="glass state-msg">אין משחקים קרובים כרגע<button type="button" class="chip on js-abroad-retry" style="margin-top:12px">רענון</button></div>';
     return;
   }
@@ -8698,7 +9021,17 @@ async function shareAbroad(){
 loadHeadlines();
 setInterval(()=>{if(!document.hidden)loadHeadlines()},2*60*1000);
 
-document.getElementById('retry-data')&&document.getElementById('retry-data').addEventListener('click',()=>tick());
+document.getElementById('retry-data')&&document.getElementById('retry-data').addEventListener('click',async e=>{
+  const b=e.currentTarget; if(b.disabled) return;
+  b.disabled=true; b.textContent='טוען…';
+  try{ const d=sbbDown; await tick(); if(d===sbbDown) sbbReloadSide(); }catch(err){}
+  b.disabled=false; b.textContent='נסה שוב';
+});
+function sbbReloadSide(){
+  const h=document.getElementById('headlines');
+  if(h&&!h.querySelector('.headline-card')) loadHeadlines();
+  if(!(lastAbroadMatches||[]).length){ abroadLoadedAt=0; loadIsraelisAbroad(); }
+}
 window.openMatch=openMatch;
 
 /* ===== PWA: רישום Service Worker (רק באתר אמיתי) ===== */
@@ -8763,12 +9096,14 @@ try{
     flushHits();
   }
   let lastHash=location.hash;
-  window.addEventListener('hashchange',()=>{
+  const trackHash=()=>{
     if(location.hash===lastHash) return;
     lastHash=location.hash;
     enqueue('page');
     flushHits();
-  });
+  };
+  window.addEventListener('hashchange',trackHash);
+  sbbNotifyHash=trackHash;
   /* v191: בלי פעימת "beat" כל 15 שניות — כל שליחה נכתבה כקובץ Blob נפרד והחנות נחסמה על חריגה ממכסה.
      מדידת הכניסות נעשית עכשיו ב-Vercel Web Analytics. */
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') flushHits(); });
@@ -9698,7 +10033,7 @@ document.addEventListener('click', e=>{
   const go=()=>{
     const el=document.getElementById('cup-sec-draw');
     if(el && sheet){
-      sheet.scrollTo({top:Math.max(0, el.offsetTop-68), behavior:'smooth'});
+      sheet.scrollTo({top:Math.max(0, el.offsetTop-(sheet.querySelector('.mtop')?124:68)), behavior:'smooth'});
       return;
     }
     if(++tries<40) setTimeout(go, 120);
@@ -9755,13 +10090,22 @@ function ov2OverviewHtml(g, game, bundle, events, meta){
     extra+
   '</div>';
 }
-function ov2ActionsHtml(g){
-  return '<div class="ov2-actions" data-ov2-actions="'+g.id+'">'+
-    '<button type="button" class="ov2-act share" data-ov2-act="share">'+ov2Ico('share')+'<span>שיתוף</span></button>'+
-    '<button type="button" class="ov2-act save" data-ov2-act="save">'+ov2Ico('save')+'<span>שמירה</span></button>'+
-    '<button type="button" class="ov2-act close" data-ov2-act="close" aria-label="סגור">✕</button>'+
-  '</div>'+
-  ov2FootHtml();
+function mtopHtml(g, ready){
+  /* v193: back + one share control in a top bar. Kept outside .ov2-hero so the share images stay identical. */
+  const gid=g&&g.id!=null?g.id:'';
+  const back='<button type="button" class="mtop-btn mtop-back" data-mtop-act="back" aria-label="חזרה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>';
+  if(!ready) return '<div class="mtop" data-mtop="'+esc(String(gid))+'">'+back+'</div>';
+  const title=esc(ov2ShortTeam(g.home.name)+' – '+ov2ShortTeam(g.away.name));
+  const item=(attrs,ico,lab)=>'<button type="button" role="menuitem" class="mtop-item '+attrs+'>'+ov2Ico(ico)+'<span>'+lab+'</span></button>';
+  return '<div class="mtop" data-mtop="'+gid+'" data-ov2-actions="'+gid+'">'+back+
+    '<span class="mtop-title">'+title+'</span>'+
+    '<button type="button" class="mtop-btn mtop-share" data-mtop-act="menu" aria-label="שיתוף" aria-haspopup="menu" aria-expanded="false">'+ov2Ico('share')+'</button>'+
+    '<div class="mtop-menu" role="menu" hidden>'+
+      item('" data-ov2-act="share"','share','שיתוף המשחק')+
+      item('" data-ov2-act="save"','save','שמירת תמונות')+
+      item('js-tab-share" data-share="stats" hidden','bars','שיתוף נתונים')+
+      item('js-tab-share" data-share="lineup" hidden','users','שיתוף הרכב')+
+    '</div></div>';
 }
 function ov2FootHtml(){
   return '<div class="ov2-foot"><b>sportbblive.com</b><span>נתונים: 365Scores · תחזית מזג אוויר: Open-Meteo</span></div>';
@@ -10067,8 +10411,8 @@ document.addEventListener('click', e=>{
   const gid=bar&&bar.dataset.ov2Actions;
   const act=b.dataset.ov2Act;
   if(act==='close'){ sheetStack.length=0; closeTeam(); }
-  else if(act==='share') ov2ExportOverview(gid, 'share', b);
-  else if(act==='save') ov2ExportOverview(gid, 'save', b);
+  else if(act==='share') sbbRunShare(ov2ExportOverview(gid, 'share', b));
+  else if(act==='save') sbbRunShare(ov2ExportOverview(gid, 'save', b));
 });
 
 
@@ -10617,6 +10961,54 @@ function hlvRestore(el){
   if(title) title.classList.remove('hlv-hidden');
 }
 
+/* ===== v193: top bar, single retry handling, boot ===== */
+function sbbCloseMenu(){
+  const m=sheet.querySelector('.mtop-menu:not([hidden])');
+  if(!m) return false;
+  m.hidden=true;
+  const b=sheet.querySelector('.mtop-share'); if(b) b.setAttribute('aria-expanded','false');
+  return true;
+}
+function sbbRunShare(job){
+  sbbCloseMenu();
+  const b=sheet.querySelector('.mtop-share');
+  if(b) b.classList.add('busy');
+  Promise.resolve(job).catch(()=>{}).then(()=>{ if(b) b.classList.remove('busy'); });
+}
+sheet.addEventListener('scroll',()=>{
+  const bar=sheet.querySelector('.mtop');
+  if(bar) bar.classList.toggle('scrolled', sheet.scrollTop>140);
+},{passive:true});
+/* window capture: stays responsive even while page hydration holds back clicks */
+window.addEventListener('click',e=>{
+  const t=e.target.closest&&e.target.closest('[data-mtop-act],[data-sbb-retry]');
+  if(!t){ if(!(e.target.closest&&e.target.closest('.mtop-menu'))) sbbCloseMenu(); return; }
+  e.preventDefault();
+  const act=t.dataset.mtopAct;
+  if(act==='back'){ closeTeam(); return; }
+  if(act==='menu'){
+    if(sbbCloseMenu()) return;
+    const m=sheet.querySelector('.mtop-menu'); if(!m) return;
+    const on=sheet.querySelector('.fx-tab.on'); const tab=on&&on.dataset.fxTab;
+    const d=lastDetail||{};
+    m.querySelector('[data-share="stats"]').hidden=!(tab==='stats'&&d.statsOk);
+    m.querySelector('[data-share="lineup"]').hidden=!(tab==='lineup'&&d.lineupOk);
+    m.hidden=false; t.setAttribute('aria-expanded','true');
+    return;
+  }
+  const kind=t.dataset.sbbRetry, id=t.dataset.sbbId;
+  const pan=t.closest('[data-fx-panel]');
+  if(kind==='match'){ matchHtmlCache.delete(id); openMatch(id,{retry:true}); }
+  else if(kind==='stats') loadStats(+id);
+  else if(kind==='mtable'&&pan){ pan.innerHTML=kickLoader(1); fillMatchTable(id,pan); }
+  else if(kind==='h2h'&&pan){ pan.innerHTML=kickLoader(1); fillH2h(id,pan); }
+  else if(kind==='abroad'){ abroadLoadedAt=0; loadIsraelisAbroad(); }
+  else if(kind==='day'){
+    const box=document.getElementById('results-full'); if(box) showResultsLoader(box);
+    loadDay(+id,true).then(()=>{ renderResults(); if(sbbDown&&!sbbDayFailed.has(+id)) tick(); });
+  }
+},true);
+bootFromHash();
 })();
 
 /* UI fix (19/12/2026): a long unbreakable Latin team name (e.g. "Oberlauterbach", "Reipertswiller")
