@@ -21,8 +21,8 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", href: "/apple-touch.png?v=15" },
       { rel: "preconnect", href: "https://webws.365scores.com" },
       { rel: "preconnect", href: "https://imagescache.365scores.com" },
-      { rel: "preload", href: "/sport-app.js?v=194", as: "script" },
-      { rel: "stylesheet", href: "/sport.css?v=138" },
+      { rel: "preload", href: "/sport-app.js?v=195", as: "script" },
+      { rel: "stylesheet", href: "/sport.css?v=139" },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
@@ -32,7 +32,7 @@ export const Route = createRootRoute({
       },
     ],
     scripts: [
-      { src: "/sport-app.js?v=194", defer: true },
+      { src: "/sport-app.js?v=195", defer: true },
       // v190: Vercel Web Analytics (page views / visitors), enabled 29 Dec 2026
       { src: "/_vercel/insights/script.js", defer: true },
     ],
@@ -42,6 +42,13 @@ export const Route = createRootRoute({
       <head>
         <HeadContent />
         <style dangerouslySetInnerHTML={{ __html: sportCss }} />
+        {/* v195: a #basketball link opens straight into basketball, without a football flash (failsafe after 4s) */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(/^#basketball(\\/|$)/.test(location.hash)){var d=document.documentElement;d.classList.add('bkx-boot');setTimeout(function(){d.classList.remove('bkx-boot')},4000)}}catch(e){}",
+          }}
+        />
       </head>
       <body>
         <PreviewHostBridge />

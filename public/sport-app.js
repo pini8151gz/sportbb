@@ -65,7 +65,7 @@ try{
 }catch(e){}
 function sbbHistState(extra){
   const st=(history.state&&typeof history.state==='object')?Object.assign({},history.state):{};
-  delete st.sbb; delete st.sbbDepth; delete st.sbbFrom;
+  delete st.sbb; delete st.sbbDepth; delete st.sbbFrom; delete st.bkx; delete st.bkxD; delete st.bkxI;
   return Object.assign(st,extra||{});
 }
 function showPage(name, push){
@@ -983,6 +983,7 @@ function sbbBack(){
 }
 function sbbOnNav(){
   if(sbbSkipping){ sbbSkipDone(); return; }
+  if(BKX.nav()) return;
   const d=sbbEntryDepth(history.state);
   const raw=location.hash.slice(1);
   const n=raw.split('/')[0]||'home';
@@ -1035,6 +1036,7 @@ function bootFromHash(){
   const raw=location.hash.slice(1);
   const n=raw.split('/')[0]||'home';
   if(history.state&&history.state.sbb){ try{ history.replaceState(sbbHistState(),''); }catch(e){} }
+  if(BKX.boot()) return;
   if(n==='match' && raw.split('/')[1]) openMatch(raw.split('/')[1],{direct:true});
   else if(n && n!=='home') showPage(n,false);
 }
@@ -11284,6 +11286,552 @@ window.addEventListener('click',e=>{
     loadDay(+id,true).then(()=>{ renderResults(); if(sbbDown&&!sbbDayFailed.has(+id)) tick(); });
   }
 },true);
+
+/* ===== v195: basketball mode — fully separate from the football views ===== */
+const BKX=(function(){
+  const LEAGUES=[
+    {id:47,name:'ליגת העל',sub:'ליגת ווינר סל',tier:0,il:1},
+    {id:569,name:'יורוליג',sub:'אירופה',tier:2},
+    {id:103,name:'NBA',sub:'ארה״ב',tier:3,nba:1},
+    {id:329,name:'יורוקאפ',sub:'אירופה',tier:4},
+    {id:6391,name:'ליגת האלופות של פיב״א',short:'ליגת האלופות פיב״א',sub:'אירופה',tier:4},
+    {id:51,name:'גביע המדינה',sub:'ישראל',tier:0,il:1,cup:1},
+    {id:6894,name:'מוקדמות גביע העולם',sub:'נבחרות · אירופה',tier:5,nat:1},
+    {id:7202,name:'הליגה הלאומית',sub:'ישראל',tier:5,minor:1},
+    {id:6282,name:'יורופ קאפ של פיב״א',short:'פיב״א יורופ קאפ',sub:'אירופה',tier:5},
+    {id:48,name:'ליגת העל לנשים',sub:'ישראל',tier:5,minor:1},
+    {id:14,name:'הליגה הספרדית',sub:'ACB · ספרד',tier:5}
+  ];
+  const LG={}; LEAGUES.forEach((l,i)=>{l.ord=i; LG[l.id]=l;});
+  const IDS=LEAGUES.map(l=>l.id).join(',');
+  const ISRAEL=1728;
+  /* Israeli players on foreign clubs (verified against 365 squads, Dec 2026) */
+  const ABROAD={1324:['דני אבדיה'],1308:['בן שרף','דני וולף'],375:['יובל הוכשטטר']};
+  const ABROAD_IDS=new Set([64366,147922,146949,175292]);
+  const H='#basketball';
+  const de=document.documentElement;
+  const e=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const url=(p,q)=>API_BASE+'/'+p+'/?'+COMMON+'&'+q;
+  const get=(p,q,ttl)=>fetchJson(url(p,q),ttl);
+  const drop=(p,q)=>jsonCache.delete(url(p,q));
+  const logo=(id,s)=>'<img class="bkx-logo" src="'+teamLogo(id,s||28)+'" alt="" width="'+(s||28)+'" height="'+(s||28)+'" loading="lazy" decoding="async">';
+  const clogo=(id,s)=>'<img class="bkx-clogo" src="https://imagescache.365scores.com/image/upload/f_png,w_'+(s||22)+',h_'+(s||22)+',c_limit,q_auto:eco,dpr_2,d_Competitions:default1.png/v3/Competitions/'+id+'" alt="" width="'+(s||22)+'" height="'+(s||22)+'" loading="lazy" decoding="async">';
+  const num=v=>'<bdi dir="ltr" class="bkx-n">'+e(v)+'</bdi>';
+  const isBk=g=>g&&g.sportId===2&&g.homeCompetitor&&g.awayCompetitor;
+  const clean=d=>((d&&d.games)||[]).filter(isBk);
+
+  /* dates (Israel time) */
+  const fDay=new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'});
+  const fTime=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const fLong=new Intl.DateTimeFormat('he-IL',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'});
+  const fWk=new Intl.DateTimeFormat('he-IL',{timeZone:'UTC',weekday:'short'});
+  const dayOf=t=>fDay.format(new Date(t));
+  const today=()=>dayOf(Date.now());
+  const addD=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
+  const api=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
+  const hm=t=>fTime.format(new Date(t));
+  const dm=d=>(+d.slice(8,10))+'.'+(+d.slice(5,7));
+  function rel(d){const t=today(); return d===t?'היום':d===addD(t,1)?'מחר':d===addD(t,-1)?'אתמול':fWk.format(new Date(d+'T12:00:00Z'));}
+  function when(t){const d=dayOf(t),r=rel(d); return (/^(היום|מחר|אתמול)$/.test(r)?r:r+' '+dm(d));}
+
+  const live=g=>g.statusGroup===3, done=g=>g.statusGroup===4, pre=g=>g.statusGroup===2;
+  const scored=g=>(live(g)||done(g))&&g.homeCompetitor.score>=0&&g.awayCompetitor.score>=0;
+  const ts=g=>Date.parse(g.startTime);
+  const isIl=c=>c&&(c.countryId===6||c.id===ISRAEL);
+  const players=g=>[...(ABROAD[g.homeCompetitor.id]||[]),...(ABROAD[g.awayCompetitor.id]||[])];
+  const ilTeam=g=>{const l=LG[g.competitionId]||{}; return !l.minor&&(isIl(g.homeCompetitor)||isIl(g.awayCompetitor));};
+  function tier(g){
+    if(g.homeCompetitor.id===ISRAEL||g.awayCompetitor.id===ISRAEL) return -1;
+    if(ilTeam(g)) return 0;
+    if(players(g).length) return 1;
+    return (LG[g.competitionId]||{tier:6}).tier;
+  }
+  function compName(g){return (LG[g.competitionId]||{}).name||String(g.competitionDisplayName||'').split(' - ')[0];}
+  function stage(g){
+    let s=g.stageName||g.groupName||'';
+    if(!s){const p=String(g.competitionDisplayName||'').split(' - '); if(p.length>1) s=p.slice(1).join(' · ');}
+    if(/עונה סדירה|regular/i.test(s)) s='';
+    if(!s&&g.roundNum&&g.competitionId!==103) s=(g.roundName||'מחזור')+' '+g.roundNum;
+    return s;
+  }
+  function status(g){
+    if(pre(g)) return hm(g.startTime);
+    if(live(g)) return g.statusText||'חי';
+    if(done(g)) return /הארכה/.test(g.statusText||'')?'סיום · הארכה':'סיום';
+    return g.statusText||hm(g.startTime);
+  }
+  const clock=g=>live(g)&&/\d:\d/.test(g.gameTimeDisplay||'')&&!/מחצית|הפסקה/.test(g.statusText||'')?g.gameTimeDisplay:'';
+
+  /* icons */
+  const I=(d)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
+  const ICO={
+    home:I('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>'),
+    games:I('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3.6 3 9.2 0 12.8M18.4 5.6c-3 3.6-3 9.2 0 12.8"/>'),
+    tables:I('<path d="M4 20h16"/><path d="M7 20v-6M12 20V8M17 20v-9"/>'),
+    back:I('<path d="m9 5 7 7-7 7"/>'),
+    next:I('<path d="m15 5-7 7 7 7"/>'),
+    cal:I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3.5v3M16 3.5v3M4 10h16"/>')
+  };
+  const FOOT='<svg class="bkx-ball" viewBox="0 0 48 48" aria-hidden="true"><defs><radialGradient id="bkxG2" cx="34%" cy="28%" r="80%"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#E4E8EE"/><stop offset="1" stop-color="#8E99A8"/></radialGradient><clipPath id="bkxC2"><circle cx="24" cy="24" r="19"/></clipPath></defs><circle cx="24" cy="24" r="19" fill="url(#bkxG2)"/><g clip-path="url(#bkxC2)" fill="#14181F" stroke="#14181F" stroke-width="2" stroke-linejoin="round"><path d="M24 16.5l7.1 5.2-2.7 8.4h-8.8l-2.7-8.4z"/><path d="M24 16.5V9M31.1 21.7l7-2.3M28.4 30.1l4.3 6M19.6 30.1l-4.3 6M16.9 21.7l-7-2.3" fill="none"/><path d="M18 3h12l-6 7zM43 13l3 11-8-4.5zM40 40l-9 6 1.7-9.5zM8 40l9 6-1.7-9.5zM5 13 2 24l8-4.5z"/></g></svg>';
+  const COURT='<svg class="bkx-court" viewBox="0 0 800 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#C4FF2A" stroke-width="1.5"><path d="M400 0v160"/><circle cx="400" cy="80" r="46"/><circle cx="400" cy="80" r="16"/><path d="M0 40h110v80H0M110 52a28 28 0 0 1 0 56M0 12h50a70 70 0 0 1 0 136H0"/><path d="M800 40H690v80h110M690 52a28 28 0 0 0 0 56M800 12h-50a70 70 0 0 0 0 136h50"/></g></svg>';
+
+  let root=null, main=null, on=false, route=null, gen=0, timer=0, anim=0;
+  let footHash='', footY=0;
+  const scrollMem={};
+  const SID='b'+Date.now();
+  let filter=0, lastDay='', lastTable=47, boxSide='home' ;
+
+  function mount(){
+    if(root) return;
+    root=document.createElement('div'); root.id='bkx-root'; root.dir='rtl';
+    root.innerHTML='<div class="bkx-head">'+COURT+'<div class="bkx-head-in">'+
+      '<a class="bkx-brand" href="'+H+'" data-bkx="go"><span class="bkx-brand-mark">'+ICO.games+'</span><span><small>ספורט BB</small><b>כדורסל</b></span></a>'+
+      '<button type="button" class="bkx-toggle bkx-exit" data-bkx="exit" aria-label="חזרה לכדורגל" title="חזרה לכדורגל"><span class="bkx-orb">'+FOOT+'</span><span class="bkx-tlabel">חזרה לכדורגל</span></button>'+
+      '</div></div><div class="bkx-main" id="bkx-main" role="main" tabindex="-1"></div>'+
+      '<div class="bkx-nav" role="navigation" aria-label="ניווט כדורסל">'+
+      [['home','בית'],['games','משחקים'],['tables','טבלאות']].map(t=>'<button type="button" data-bkx="tab" data-v="'+t[0]+'">'+ICO[t[0]]+'<span>'+t[1]+'</span></button>').join('')+'</div>';
+    document.body.appendChild(root);
+    main=root.querySelector('#bkx-main');
+    root.addEventListener('error',ev=>{ if(ev.target&&ev.target.tagName==='IMG') ev.target.style.visibility='hidden'; },true);
+    root.addEventListener('change',ev=>{ const t=ev.target; if(t&&t.matches&&t.matches('.bkx-date')&&/^\d{4}-\d\d-\d\d$/.test(t.value)) go(H+'/games/'+t.value,true); });
+  }
+  const isHash=h=>/^#basketball(\/|$)/.test(h||'');
+  function parse(h){
+    const p=(h||'').slice(1).split('/');
+    if(p[1]==='games') return {v:'games',day:/^\d{4}-\d\d-\d\d$/.test(p[2]||'')&&!isNaN(Date.parse(p[2]))?p[2]:today()};
+    if(p[1]==='tables') return {v:'tables',id:LG[+p[2]]?+p[2]:47};
+    if(p[1]==='game'&&/^\d+$/.test(p[2]||'')) return {v:'game',id:p[2]};
+    return {v:'home'};
+  }
+  const innerDepth=()=>{const s=history.state; return s&&s.bkx===SID?(s.bkxI||0):0;};
+  const depth=()=>{const s=history.state; return s&&s.bkx===SID?(s.bkxD||0):0;};
+  function go(h,replace){
+    if(h===location.hash){ sbbJump(0); return; }
+    if(route) scrollMem[route.key]=window.scrollY||0;
+    const d=depth();
+    try{
+      const inner=innerDepth();
+      if(replace) history.replaceState(sbbHistState({bkx:SID,bkxD:d,bkxI:inner}),'',h);
+      else history.pushState(sbbHistState({bkx:SID,bkxD:d?d+1:0,bkxI:inner+1}),'',h);
+      sbbNotifyHash();
+    }catch(err){ location.hash=h; return; }
+    render(replace?'keep':'top');
+  }
+  const reduced=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function swap(to,fn){
+    clearTimeout(anim); de.classList.remove('bkx-out','bkx-in','bkx-in-f');
+    if(reduced()){ fn(); return; }
+    de.classList.add('bkx-out');
+    anim=setTimeout(()=>{
+      de.classList.remove('bkx-out'); fn();
+      const c=to?'bkx-in':'bkx-in-f';
+      void de.offsetWidth; de.classList.add(c);
+      anim=setTimeout(()=>de.classList.remove(c),520);
+    },170);
+  }
+  function show(){
+    mount();
+    if(!on){ footY=window.scrollY||0; sbbRestoreGen++; on=true; }
+    de.classList.remove('bkx-boot'); de.classList.add('bkx-on');
+    clearInterval(timer); timer=setInterval(tick,30000);
+  }
+  function hide(){
+    clearInterval(timer); gen++; on=false; route=null;
+    de.classList.remove('bkx-on','bkx-boot');
+    if(main) main.innerHTML='';
+    sbbJump(footY);
+  }
+  function enter(){
+    if(on) return;
+    const run=()=>{
+      footHash=location.hash;
+      try{ history.pushState(sbbHistState({bkx:SID,bkxD:1}),'',H); sbbNotifyHash(); }catch(err){ location.hash=H; }
+      loadHome().catch(()=>{});
+      swap(true,()=>{ if(!isHash(location.hash)) return; show(); render('top'); });
+    };
+    if(sbbLayerDepth()>0||modal.classList.contains('open')) sbbDropLayers(run); else run();
+  }
+  function exit(){
+    const d=depth();
+    if(d>0){ history.go(-d); return; }
+    const h=footHash&&!isHash(footHash)?footHash:'#'+sbbCurPage();
+    try{ history.replaceState(sbbHistState(),'',h); sbbNotifyHash(); }catch(err){}
+    nav();
+  }
+  /* returns true when the basketball mode handled this history change */
+  function nav(){
+    if(isHash(location.hash)){
+      if(modal.classList.contains('open')){ sbbDepth=0; sbbDirect=false; sheetStack.length=0; sbbCloseSheetUi(); }
+      if(!on){ swap(true,()=>{ if(isHash(location.hash)){ show(); render('restore'); } }); }
+      else if(!route||route.key!==location.hash){ if(route) scrollMem[route.key]=window.scrollY||0; render('restore'); }
+      return true;
+    }
+    if(on){
+      if(route) scrollMem[route.key]=window.scrollY||0;
+      on=false; clearInterval(timer); gen++;
+      swap(false,()=>{ if(isHash(location.hash)){ on=true; show(); render('restore'); return; } hide(); sbbOnNav(); });
+      return true;
+    }
+    return false;
+  }
+  function boot(){
+    if(!isHash(location.hash)){ de.classList.remove('bkx-boot'); return false; }
+    if(history.state&&history.state.bkx){ try{ history.replaceState(sbbHistState(),''); }catch(err){} }
+    show(); render('top'); return true;
+  }
+
+  /* ---------- shared pieces ---------- */
+  const loader=t=>'<div class="bkx-load" role="status"><span class="bkx-bounce">'+ICO.games+'</span><i></i><p>'+e(t||'טוען…')+'</p></div>';
+  const errorBox=t=>'<div class="bkx-empty bkx-err" role="alert"><b>'+e(t||'לא הצלחנו לטעון את הנתונים')+'</b><p>בדקו את החיבור ונסו שוב.</p><button type="button" class="bkx-btn" data-bkx="retry">נסה שוב</button></div>';
+  const empty=(t,p,extra)=>'<div class="bkx-empty"><span class="bkx-empty-i">'+ICO.games+'</span><b>'+e(t)+'</b>'+(p?'<p>'+e(p)+'</p>':'')+(extra||'')+'</div>';
+  const head=(t,more,lbl)=>'<div class="bkx-sh"><h2>'+t+'</h2>'+(more?'<a href="'+more+'" data-bkx="go">'+e(lbl||'הכל')+ICO.next+'</a>':'')+'</div>';
+  function tag(g){
+    const p=players(g);
+    if(g.homeCompetitor.id===ISRAEL||g.awayCompetitor.id===ISRAEL) return '<span class="bkx-tag">נבחרת ישראל</span>';
+    return p.length?'<span class="bkx-tag">'+e(p.join(' · '))+'</span>':'';
+  }
+  function side(c,o,g,cls){
+    const sc=scored(g), lose=done(g)&&c.score<o.score;
+    return '<span class="bkx-side '+cls+(lose?' bkx-lose':'')+'">'+logo(c.id,24)+'<span class="bkx-tn"><bdi>'+e(c.name)+'</bdi></span>'+(sc?'<b class="bkx-sc">'+c.score+'</b>':'')+'</span>';
+  }
+  function row(g,o){
+    o=o||{};
+    const meta=[o.comp?compName(g):'',o.comp&&!o.stage?'':stage(g)].filter(Boolean).join(' · ');
+    const tg=tag(g);
+    const st=live(g)?'<span class="bkx-live"><i></i>'+e(status(g))+'</span>'+(clock(g)?num(clock(g)):''):
+      (o.date?'<small>'+e(when(g.startTime))+'</small>':'')+'<span class="'+(pre(g)?'bkx-time':'bkx-fin')+'">'+(pre(g)?num(status(g)):e(status(g)))+'</span>';
+    return '<a class="bkx-row'+(live(g)?' is-live':'')+'" href="'+H+'/game/'+g.id+'" data-bkx="go" data-bkx-g="'+g.id+'" data-bkx-c="'+g.competitionId+'">'+
+      '<span class="bkx-st">'+st+'</span><span class="bkx-sides">'+side(g.homeCompetitor,g.awayCompetitor,g,'bkx-h')+side(g.awayCompetitor,g.homeCompetitor,g,'bkx-a')+
+      ((meta||tg)?'<span class="bkx-meta">'+tg+(meta?'<span>'+e(meta)+'</span>':'')+'</span>':'')+'</span></a>';
+  }
+  const list=(gs,o)=>'<div class="bkx-card bkx-list">'+gs.map(g=>row(g,o)).join('')+'</div>';
+
+  /* ---------- home ---------- */
+  async function loadHome(fresh){
+    const t=today(), q='competitions='+IDS+'&startDate='+api(addD(t,-1))+'&endDate='+api(addD(t,2));
+    if(fresh) drop('games',q);
+    const [d,nat,il]=await Promise.all([
+      get('games',q,25000),
+      get('games/current','competitors='+ISRAEL,600000),
+      get('games/current','competitions=47',300000)
+    ]);
+    if(!d) throw new Error('home');
+    return {games:clean(d).filter(g=>LG[g.competitionId]),nat:clean(nat),il:clean(il).filter(g=>g.competitionId===47)};
+  }
+  function rank(g){
+    const now=Date.now(), dt=(ts(g)-now)/36e5;
+    let s=tier(g)*100;
+    if(live(g)) s-=60; else if(pre(g)) s+=Math.min(40,Math.max(0,dt)); else s+=25+Math.min(30,-dt);
+    const l=LG[g.competitionId]; if(l&&!l.il&&tier(g)===0) s-=15; /* Israeli clubs in Europe */
+    return s;
+  }
+  const byRank=(a,b)=>rank(a)-rank(b)||ts(a)-ts(b);
+  const byTime=(a,b)=>(live(b)-live(a))||(done(a)-done(b))||(done(a)?ts(b)-ts(a):ts(a)-ts(b));
+  function homeHtml(D){
+    const now=Date.now();
+    const win=D.games.filter(g=>live(g)||(ts(g)>now-22*36e5&&ts(g)<now+30*36e5&&(pre(g)||done(g))));
+    let pool=win.length>=4?win:D.games.filter(g=>live(g)||pre(g)||done(g));
+    let isr=pool.filter(g=>tier(g)<=1).sort(byRank);
+    if(!isr.some(g=>tier(g)<=0)){
+      const up=D.il.filter(g=>(pre(g)||live(g))&&ts(g)>now-3*36e5).sort((a,b)=>ts(a)-ts(b)).slice(0,4);
+      const fin=D.il.filter(done).sort((a,b)=>ts(b)-ts(a)).slice(0,3);
+      const add=up.length?up:fin;
+      if(add.length){ isr=[...isr,...add].sort(byRank); pool=[...pool,...add.filter(g=>!pool.some(x=>x.id===g.id))]; }
+    }
+    const rest=a=>a;
+    let h='<div class="bkx-cols"><div class="bkx-col">';
+    if(!pool.length) h+=empty('אין משחקים בימים הקרובים','אפשר לעבור ליום אחר או להציץ בטבלאות.','<a class="bkx-btn" href="'+H+'/games" data-bkx="go">ללוח המשחקים</a>');
+    const I1=isr.slice(0,8);
+    if(I1.length) h+='<section class="bkx-sec" data-bkx-sec="il">'+head('הישראלים על הפרקט',H+'/games','לכל המשחקים')+list(I1,{comp:1,date:1})+'</section>';
+    const sec=(id,n)=>{
+      const gs=rest(pool.filter(g=>g.competitionId===id&&tier(g)>1)).sort(byTime);
+      if(!gs.length) return '';
+      return '<section class="bkx-sec" data-bkx-sec="'+id+'">'+head(e(LG[id].name),H+'/tables/'+id,'לטבלה')+list(gs.slice(0,n),{date:1})+'</section>';
+    };
+    h+=sec(569,5);
+    h+='</div><div class="bkx-col">';
+    h+=sec(103,6);
+    const more=rest(pool.filter(g=>tier(g)>=4)).sort((a,b)=>(live(b)-live(a))||LG[a.competitionId].ord-LG[b.competitionId].ord||byTime(a,b)).slice(0,5);
+    if(more.length) h+='<section class="bkx-sec" data-bkx-sec="more">'+head('עוד משחקים',H+'/games','לכל המשחקים')+list(more,{comp:1,date:1})+'</section>';
+    const nx=D.nat.filter(g=>pre(g)&&ts(g)>now).sort((a,b)=>ts(a)-ts(b))[0]||D.nat.filter(done).sort((a,b)=>ts(b)-ts(a))[0];
+    if(nx&&!pool.some(g=>g.id===nx.id)) h+='<section class="bkx-sec" data-bkx-sec="nat">'+head('נבחרת ישראל',LG[nx.competitionId]?H+'/tables/'+nx.competitionId:'','לטבלה')+list([nx],{comp:1,date:1})+'</section>';
+    h+='<section class="bkx-sec" id="bkx-mini"></section>';
+    h+='<section class="bkx-sec">'+head('הליגות')+'<div class="bkx-lgrid">'+LEAGUES.map(l=>'<a href="'+H+'/tables/'+l.id+'" data-bkx="go">'+clogo(l.id,28)+'<span>'+e(l.short||l.name)+'</span></a>').join('')+'</div></section>';
+    h+='</div></div>';
+    return h;
+  }
+  async function fillMini(my){
+    const d=await get('standings','competitions=47',300000);
+    const box=document.getElementById('bkx-mini');
+    const t=d&&d.standings&&d.standings[0];
+    if(my!==gen||!box||!t||!(t.rows||[]).length) return;
+    box.innerHTML=head('צמרת ליגת העל',H+'/tables/47','לטבלה המלאה')+tableHtml(t,t.rows.slice().sort((a,b)=>a.position-b.position).slice(0,5),LG[47],true);
+  }
+
+  /* ---------- games by day ---------- */
+  async function loadDay(d,fresh){
+    const q='competitions='+IDS+'&startDate='+api(d)+'&endDate='+api(d);
+    if(fresh) drop('games',q);
+    const r=await get('games',q,d===today()?25000:300000);
+    if(!r) throw new Error('day');
+    return clean(r).filter(g=>LG[g.competitionId]&&(dayOf(g.startTime)===d||(d===today()&&live(g))));
+  }
+  function daysBar(d){
+    const t=today(); const off=Math.round((Date.parse(d)-Date.parse(t))/864e5);
+    const c=Math.abs(off)<=5?t:d; let s='';
+    for(let i=-7;i<=7;i++){const x=addD(c,i); s+='<button type="button" class="bkx-day'+(x===d?' on':'')+'" data-bkx="day" data-v="'+x+'"'+(x===d?' aria-current="date"':'')+'><small>'+e(rel(x))+'</small><b>'+(+x.slice(8))+'</b></button>';}
+    return '<div class="bkx-daybar"><div class="bkx-days">'+s+'</div><label class="bkx-cal" title="בחירת תאריך">'+ICO.cal+'<input class="bkx-date" type="date" value="'+d+'" aria-label="בחירת תאריך"></label></div>';
+  }
+  function gamesHtml(gs,d){
+    const present=LEAGUES.filter(l=>gs.some(g=>g.competitionId===l.id));
+    if(filter&&!present.some(l=>l.id===filter)) filter=0;
+    let h='<h1 class="bkx-h1">'+e(fLong.format(new Date(d+'T12:00:00Z')))+(d!==today()?' <button type="button" class="bkx-link" data-bkx="day" data-v="'+today()+'">חזרה להיום</button>':'')+'</h1>';
+    if(!gs.length) return h+empty('אין משחקים ביום הזה','בליגות שבמעקב לא נקבעו משחקים לתאריך הזה.','<div class="bkx-acts"><button type="button" class="bkx-btn ghost" data-bkx="day" data-v="'+addD(d,-1)+'">ליום הקודם</button><button type="button" class="bkx-btn" data-bkx="day" data-v="'+addD(d,1)+'">ליום הבא</button></div>');
+    h+='<div class="bkx-chips" role="toolbar" aria-label="סינון לפי ליגה"><button type="button" class="bkx-chip'+(filter?'':' on')+'" data-bkx="filter" data-v="0">הכל <em>'+gs.length+'</em></button>'+present.map(l=>'<button type="button" class="bkx-chip'+(filter===l.id?' on':'')+'" data-bkx="filter" data-v="'+l.id+'">'+e(l.short||l.name)+'</button>').join('')+'</div>';
+    const groups=present.filter(l=>!filter||l.id===filter).map(l=>({l,gs:gs.filter(g=>g.competitionId===l.id).sort((a,b)=>(tier(a)<=1?0:1)-(tier(b)<=1?0:1)||ts(a)-ts(b))}));
+    groups.forEach(x=>{x.k=Math.min(...x.gs.map(tier));});
+    groups.sort((a,b)=>(a.k<=1?0:1)-(b.k<=1?0:1)||a.l.ord-b.l.ord);
+    return h+'<div class="bkx-groups">'+groups.map(x=>'<section class="bkx-sec"><div class="bkx-sh"><h2>'+clogo(x.l.id,22)+e(x.l.name)+'</h2><a href="'+H+'/tables/'+x.l.id+'" data-bkx="go">'+(x.l.cup?'לטורניר':'לטבלה')+ICO.next+'</a></div>'+list(x.gs)+'</section>').join('')+'</div>';
+  }
+
+  /* ---------- tables ---------- */
+  const TR={'Eastern Conference':'המזרח','Western Conference':'המערב','Playoff':'פלייאוף','Playoffs':'פלייאוף','Next Round':'השלב הבא','Relegation':'ירידה','Promotion':'עלייה','Play-in':'פליי-אין','Championship Playoffs':'פלייאוף עליון','Relegation Round':'בית תחתון'};
+  const tr=s=>TR[s]||String(s||'').replace(/^Group\s+/,'בית ');
+  const sign=n=>n>0?'+'+n:String(n);
+  function tableHtml(t,rows,l,mini){
+    const keys=(t.headers||[]).map(x=>x.key);
+    const pts=keys.includes('points');
+    const dest={}; (t.destinations||[]).forEach(x=>dest[x.num]=x);
+    const th=(k,lbl,title,c)=>'<th scope="col" class="'+(c||'')+'" title="'+title+'">'+lbl+'</th>';
+    let h='<div class="bkx-card bkx-tw"><table class="bkx-table'+(mini?' mini':'')+'"><thead><tr><th scope="col" class="bkx-pos">#</th><th scope="col" class="bkx-tt">קבוצה</th>'+
+      th('w','נ׳','ניצחונות')+th('l','ה׳','הפסדים')+
+      (mini?'':th('f','זכות','נקודות זכות','bkx-w')+th('a','חובה','נקודות חובה','bkx-w'))+
+      th('d','+/−','הפרש נקודות')+(pts?th('p','נק׳','נקודות בטבלה'):th('pct','%','אחוז ניצחונות'))+
+      (l.nba&&!mini?th('gb','פער','פער מהמקום הראשון','bkx-wide'):'')+'</tr></thead><tbody>';
+    rows.forEach(r=>{
+      const c=r.competitor, ds=dest[r.destinationNum];
+      const pct=r.gamePlayed?Math.round(r.gamesWon/r.gamePlayed*100):0;
+      const diff=(r.for||0)-(r.against||0);
+      const mark=!l.il&&!l.minor&&(isIl(c)||ABROAD[c.id]);
+      const col=ds&&/^#[0-9a-f]{3,8}$/i.test(ds.color||'')?ds.color:'';
+      h+='<tr data-bkx-t="'+c.id+'"'+(mark?' class="bkx-mark"':'')+'><td class="bkx-pos"'+(col?' style="box-shadow:inset -3px 0 0 '+col+'"':'')+'>'+r.position+'</td><td class="bkx-tt"><span>'+logo(c.id,20)+'<bdi>'+e(c.name)+'</bdi></span></td>'+
+        '<td data-k="w">'+r.gamesWon+'</td><td data-k="l">'+r.gamesLost+'</td>'+
+        (mini?'':'<td class="bkx-w" data-k="f">'+(r.for||0)+'</td><td class="bkx-w" data-k="a">'+(r.against||0)+'</td>')+
+        '<td data-k="d">'+num(sign(diff))+'</td><td class="bkx-key" data-k="'+(pts?'p':'pct')+'">'+(pts?r.points:pct)+'</td>'+
+        (l.nba&&!mini?'<td class="bkx-wide">'+num(r.gamesBehind||'-')+'</td>':'')+'</tr>';
+    });
+    return h+'</tbody></table></div>';
+  }
+  function standingsHtml(t,l){
+    let rows=(t.rows||[]).filter(r=>r.competitor&&(r.competitor.sportId==null||r.competitor.sportId===2));
+    const gs=(t.groups||[]).filter(g=>rows.some(r=>r.groupNum===g.num));
+    let h='';
+    if(gs.length){
+      const has=g=>rows.some(r=>r.groupNum===g.num&&isIl(r.competitor))?0:1;
+      const sorted=l.il?gs:gs.slice().sort((a,b)=>has(a)-has(b)||a.num-b.num);
+      h='<div class="bkx-tgroups">'+sorted.map(g=>'<section class="bkx-sec">'+head(e(tr(g.name)))+tableHtml(t,rows.filter(r=>r.groupNum===g.num).sort((a,b)=>a.position-b.position),l)+'</section>').join('')+'</div>';
+    } else h=tableHtml(t,rows.slice().sort((a,b)=>a.position-b.position),l);
+    const pts=(t.headers||[]).some(x=>x.key==='points');
+    h+='<p class="bkx-note">נ׳ ניצחונות · ה׳ הפסדים · זכות/חובה נקודות שנקלעו ונספגו · +/− הפרש · '+(pts?'נק׳ נקודות בטבלה':'% אחוז ניצחונות')+'</p>';
+    const used=(t.destinations||[]).filter(d=>rows.some(r=>r.destinationNum===d.num));
+    if(used.length) h+='<div class="bkx-legend">'+used.map(d=>'<span><i style="background:'+(/^#[0-9a-f]{3,8}$/i.test(d.color)?d.color:'#888')+'"></i>'+e(tr(d.name))+'</span>').join('')+'</div>';
+    return h;
+  }
+  async function loadTable(id){
+    const l=LG[id];
+    const [s,f,r]=await Promise.all([l.cup?null:get('standings','competitions='+id,300000),get('games/fixtures','competitions='+id,300000),get('games/results','competitions='+id,300000)]);
+    if(!l.cup&&!s) throw new Error('table');
+    if(l.cup&&!f&&!r) throw new Error('cup');
+    const only=d=>clean(d).filter(g=>g.competitionId===id);
+    return {t:s&&s.standings&&s.standings[0],up:only(f).filter(g=>!done(g)).sort((a,b)=>ts(a)-ts(b)),fin:only(r).filter(done).sort((a,b)=>ts(b)-ts(a))};
+  }
+  function tablesShell(id){
+    return '<div class="bkx-chips bkx-lchips" role="tablist" aria-label="בחירת ליגה">'+LEAGUES.map(l=>'<button type="button" role="tab" aria-selected="'+(l.id===id)+'" class="bkx-chip'+(l.id===id?' on':'')+'" data-bkx="table" data-v="'+l.id+'">'+e(l.short||l.name)+'</button>').join('')+'</div><div id="bkx-body">'+loader('טוען טבלה…')+'</div>';
+  }
+  function tableView(D,id){
+    const l=LG[id], n=l.cup?12:6;
+    const pick=a=>l.nat?[...a.filter(ilTeam),...a.filter(g=>!ilTeam(g))].slice(0,n):a.slice(0,n);
+    let h='<div class="bkx-lhead">'+clogo(id,40)+'<div><h1>'+e(l.name)+'</h1><small>'+e(l.sub)+'</small></div></div>';
+    const hasT=D.t&&(D.t.rows||[]).length;
+    if(hasT) h+=standingsHtml(D.t,l);
+    else if(!l.cup) h+=empty('אין כרגע טבלה זמינה','ייתכן שהמפעל נמצא בשלב נוקאאוט או בין עונות.');
+    if(l.cup&&!D.up.length&&D.fin.length) h+='<p class="bkx-note bkx-banner">טרם פורסמו משחקים חדשים. מוצגות התוצאות האחרונות בטורניר ('+e(dayOf(D.fin[0].startTime).slice(0,4))+').</p>';
+    if(D.up.length) h+='<section class="bkx-sec">'+head('המשחקים הבאים')+list(pick(D.up),{date:1})+'</section>';
+    if(D.fin.length) h+='<section class="bkx-sec">'+head('תוצאות אחרונות')+list(pick(D.fin),{date:1})+'</section>';
+    if(!hasT&&l.cup&&!D.up.length&&!D.fin.length) h+=empty('אין משחקים זמינים כרגע','לוח המשחקים של הטורניר עוד לא פורסם.');
+    return h;
+  }
+
+  /* ---------- match ---------- */
+  async function loadGame(id,fresh){
+    const q='gameId='+id, sq='games='+id;
+    if(fresh){drop('game',q);drop('game/stats',sq);}
+    const d=await get('game',q,20000);
+    if(!d||!d.game) throw new Error('game');
+    const g=d.game;
+    if(!isBk(g)) return {wrong:true};
+    let st=[];
+    if(g.hasStats&&(live(g)||done(g))){
+      for(let i=0;i<3&&!st.length;i++){
+        if(i){drop('game/stats',sq); await new Promise(r=>setTimeout(r,500));}
+        const s=await get('game/stats',sq,20000);
+        st=(s&&s.statistics)||[];
+      }
+    }
+    return {g,st};
+  }
+  const backBtn='<button type="button" class="bkx-back" data-bkx="back">'+ICO.back+'חזרה</button>';
+  function quarters(g){
+    const qs=(g.stages||[]).filter(s=>s.id!==22&&!s.isCurrent&&s.homeCompetitorScore>=0&&s.awayCompetitorScore>=0);
+    if(!qs.length||!scored(g)) return '';
+    const lbl=s=>s.id>=16&&s.id<=19?'ר׳'+(s.id-15):e(s.shortName||s.name);
+    const line=(c,k,cls)=>'<tr class="'+cls+'"><th scope="row"><span>'+logo(c.id,20)+'<bdi>'+e(c.shortName||c.name)+'</bdi></span></th>'+qs.map(s=>'<td'+(s.isLive?' class="now"':'')+'>'+s[k]+'</td>').join('')+'<td class="bkx-key">'+c.score+'</td></tr>';
+    return '<section class="bkx-sec">'+head('תוצאה לפי רבעים')+'<div class="bkx-card bkx-tw"><table class="bkx-q"><thead><tr><th></th>'+qs.map(s=>'<th scope="col" title="'+e(s.name)+'">'+lbl(s)+'</th>').join('')+'<th scope="col">סה״כ</th></tr></thead><tbody>'+line(g.homeCompetitor,'homeCompetitorScore','bkx-h')+line(g.awayCompetitor,'awayCompetitorScore','bkx-a')+'</tbody></table></div></section>';
+  }
+  const sval=v=>{const m=String(v).match(/\(([\d.]+)%\)/); return m?+m[1]:parseFloat(v)||0;};
+  function statVal(v){const m=String(v).match(/^(\d+\/\d+)\s*\(([\d.]+%)\)$/); return m?'<span class="bkx-sv">'+num(m[1])+'<small>'+num(m[2])+'</small></span>':'<span class="bkx-sv">'+num(v)+'</span>';}
+  function statsHtml(g,st){
+    const H1={},A1={}; st.forEach(s=>{ if(s.competitorId===g.homeCompetitor.id) H1[s.id]=s; else if(s.competitorId===g.awayCompetitor.id) A1[s.id]=s; });
+    const ids=Object.keys(H1).filter(k=>A1[k]).sort((a,b)=>(H1[a].order||0)-(H1[b].order||0));
+    if(!ids.length) return '';
+    return '<section class="bkx-sec" id="bkx-stats">'+head('סטטיסטיקה קבוצתית')+'<div class="bkx-card bkx-stats"><div class="bkx-legend2"><span>'+logo(g.homeCompetitor.id,20)+'<bdi>'+e(g.homeCompetitor.shortName||g.homeCompetitor.name)+'</bdi></span><span><bdi>'+e(g.awayCompetitor.shortName||g.awayCompetitor.name)+'</bdi>'+logo(g.awayCompetitor.id,20)+'</span></div>'+
+      ids.map(k=>{const a=H1[k],b=A1[k],x=sval(a.value),y=sval(b.value),tot=x+y||1, low=(+k===20||+k===22||+k===30||+k===34);
+        const hw=low?x<y:x>y, aw=low?y<x:y>x;
+        return '<div class="bkx-stat" data-k="'+k+'"><div class="bkx-stat-r"><span class="bkx-hs'+(hw?' w':'')+'">'+statVal(a.value)+'</span><span class="bkx-sn">'+e(a.name)+'</span><span class="bkx-as'+(aw?' w':'')+'">'+statVal(b.value)+'</span></div><div class="bkx-bars"><span><i class="'+(hw?'w':'')+'" style="width:'+(x/tot*100).toFixed(1)+'%"></i></span><span><i class="'+(aw?'w':'')+'" style="width:'+(y/tot*100).toFixed(1)+'%"></i></span></div></div>';}).join('')+'</div></section>';
+  }
+  const BOX=[[1,'דק׳','דקות'],[2,'נק׳','נקודות'],[17,'ריב׳','ריבאונדים'],[18,'אס׳','אסיסטים'],[5,'מהשדה','סלי שדה'],[9,'שלשות','שלשות'],[13,'עונשין','זריקות עונשין'],[19,'חט׳','חטיפות'],[21,'חס׳','חסימות'],[20,'איב׳','איבודים'],[22,'עב׳','עבירות'],[28,'מדד','נקודות מדד'],[23,'+/−','פלוס/מינוס']];
+  function boxOf(g,c){
+    const L1=c.lineups; if(!L1) return null;
+    const mem={}; (g.members||[]).forEach(m=>mem[m.id]=m);
+    const tb={}; (((L1.playersStatistics||{}).tables||[])[0]||{rows:[]}).rows.forEach(r=>{tb[r.playerId]=r;});
+    const rows=[],out=[];
+    (L1.members||[]).forEach(m=>{
+      if(m.status===4) return;
+      const p=mem[m.id]; if(!p) return;
+      const v={}; (m.stats||[]).forEach(s=>v[s.type]=s.value);
+      ((tb[m.id]||{}).values||[]).forEach(s=>{ if(v[s.columnNum]==null) v[s.columnNum]=s.value; });
+      if(m.status===3||m.status===5){ out.push({n:p.name,why:m.status===5?'בספק':'נעדר'}); return; }
+      if(!m.hasStats||v[2]==null){ out.push({n:p.name,why:'לא שותף'}); return; }
+      rows.push({n:p.name,no:p.jerseyNumber,start:m.status===1,v,il:ABROAD_IDS.has(p.athleteId)});
+    });
+    if(!rows.length) return null;
+    return {rows,out};
+  }
+  function boxHtml(g){
+    const b={home:boxOf(g,g.homeCompetitor),away:boxOf(g,g.awayCompetitor)};
+    if(!b.home&&!b.away) return '';
+    if(!b[boxSide]) boxSide=b.home?'home':'away';
+    const B=b[boxSide];
+    const cols=BOX.filter(c=>B.rows.some(r=>r.v[c[0]]!=null));
+    const MAIN=[1,2,17,18], MORE=[5,9,13,23,28];
+    const cc=c=>(MAIN.includes(c[0])?' m1':'')+((MORE.includes(c[0])&&!(c[0]===28&&cols.some(x=>x[0]===23)))?' m2':'')+([19,21,20,22].includes(c[0])?' m3':'');
+    const grp=(t,rs)=>rs.length?'<tr class="bkx-grp"><th colspan="'+(cols.length+1)+'"><span>'+t+'</span></th></tr>'+rs.map(r=>'<tr'+(r.il?' class="bkx-mark"':'')+'><th scope="row"><em>'+(r.no!=null&&r.no>=0?r.no:'')+'</em><bdi>'+e(r.n)+'</bdi></th>'+cols.map(c=>{let v=r.v[c[0]]; if(v==null) v='–'; if(c[0]===23&&+v>0) v='+'+v; return '<td data-k="'+c[0]+'" class="'+(c[0]===2?'bkx-key':'')+cc(c)+'">'+num(v)+'</td>';}).join('')+'</tr>').join(''):'';
+    return '<section class="bkx-sec" id="bkx-box">'+head('בוקס סקור')+'<div class="bkx-seg" role="tablist">'+['home','away'].map(s=>{const c=g[s+'Competitor']; return b[s]?'<button type="button" role="tab" aria-selected="'+(s===boxSide)+'" class="'+(s===boxSide?'on':'')+'" data-bkx="side" data-v="'+s+'">'+logo(c.id,20)+'<bdi>'+e(c.shortName||c.name)+'</bdi></button>':'';}).join('')+'</div>'+
+      '<div class="bkx-seg bkx-seg2" role="tablist" aria-label="סוג נתונים">'+[['main','עיקרי'],['more','קליעה'],['def','הגנה ועבירות']].map(m=>'<button type="button" role="tab" aria-selected="'+(m[0]===boxMode)+'" class="'+(m[0]===boxMode?'on':'')+'" data-bkx="mode" data-v="'+m[0]+'">'+m[1]+'</button>').join('')+'</div>'+
+      '<div class="bkx-card bkx-scroll"><table class="bkx-box '+boxMode+'"><thead><tr><th scope="col">שחקן</th>'+cols.map(c=>'<th scope="col" class="'+cc(c)+'" title="'+c[2]+'">'+c[1]+'</th>').join('')+'</tr></thead><tbody>'+grp('חמישייה פותחת',B.rows.filter(r=>r.start))+grp('ספסל',B.rows.filter(r=>!r.start))+'</tbody></table></div>'+
+      '<p class="bkx-note">חט׳ חטיפות · חס׳ חסימות · איב׳ איבודים · עב׳ עבירות</p>'+
+      (B.out.length?'<p class="bkx-note">'+['לא שותף','נעדר','בספק'].map(w=>{const a=B.out.filter(o=>o.why===w); return a.length?({'לא שותף':'לא שותפו','נעדר':'נעדרים','בספק':'בספק'}[w])+': '+a.map(o=>e(o.n)).join(', '):'';}).filter(Boolean).join(' · ')+'</p>':'')+'</section>';
+  }
+  function leaders(g){
+    const cats=((g.topPerformers||{}).categories)||[];
+    const one=(p,name,cls)=>{ if(!p) return '<span class="'+cls+'"></span>'; const s=(p.stats||[]).find(x=>x.name===name)||(p.stats||[])[0]; return '<span class="'+cls+'"><b>'+num(s?s.value:'')+'</b><bdi>'+e(p.name)+'</bdi></span>'; };
+    const rs=cats.filter(c=>/[\u0590-\u05ff]/.test(c.name||'')&&(c.homePlayer||c.awayPlayer));
+    if(!rs.length) return '';
+    return '<section class="bkx-sec">'+head(pre(g)?'מובילי הקבוצות (ממוצע למשחק)':'המצטיינים')+'<div class="bkx-card bkx-lead">'+rs.map(c=>'<div class="bkx-lead-r">'+one(c.homePlayer,c.name,'bkx-hs')+'<small>'+e(c.name)+'</small>'+one(c.awayPlayer,c.name,'bkx-as')+'</div>').join('')+'</div></section>';
+  }
+  function gameHtml(D){
+    if(D.wrong) return backBtn+empty('המשחק לא נמצא','הקישור הזה לא מוביל למשחק כדורסל.');
+    const g=D.g,h=g.homeCompetitor,a=g.awayCompetitor,sc=scored(g);
+    const rec=c=>c.record&&c.record.wins!=null?'<small>'+c.record.wins+' נצ׳ · '+(c.record.loses||0)+' הפ׳</small>':'';
+    const team=(c,cls)=>'<div class="bkx-bt '+cls+'">'+logo(c.id,64)+'<span><bdi>'+e(c.name)+'</bdi></span>'+rec(c)+'</div>';
+    const comp=clogo(g.competitionId,20)+e([compName(g),stage(g)].filter(Boolean).join(' · '));
+    let o=backBtn+'<div class="bkx-hero bkx-mhead'+(live(g)?' is-live':'')+'" data-bkx-g="'+g.id+'"><div class="bkx-hero-top">'+(LG[g.competitionId]?'<a href="'+H+'/tables/'+g.competitionId+'" data-bkx="go">'+comp+'</a>':'<span>'+comp+'</span>')+tag(g)+'</div>'+
+      '<div class="bkx-board">'+team(h,'bkx-h')+'<div class="bkx-mid">'+(sc?'<span class="bkx-big"><b class="bkx-hs">'+h.score+'</b><i>–</i><b class="bkx-as">'+a.score+'</b></span>':'<span class="bkx-big bkx-kick">'+num(hm(g.startTime))+'</span>')+
+      '<span class="bkx-bstat">'+(live(g)?'<span class="bkx-live"><i></i>'+e(status(g))+'</span>'+(clock(g)?' '+num(clock(g)):''):e(pre(g)?when(g.startTime):status(g)))+'</span></div>'+team(a,'bkx-a')+'</div></div>';
+    const q=quarters(g), s=statsHtml(g,D.st), b=boxHtml(g), ld=leaders(g);
+    o+=q;
+    if(!sc) o+=ld; else if(!b) o+=ld;
+    o+=b+s;
+    if(sc&&!s&&!b) o+=empty(live(g)?'הנתונים המלאים עוד לא הגיעו':'אין נתונים מורחבים למשחק הזה','סטטיסטיקה קבוצתית ובוקס סקור לא זמינים כרגע.');
+    const info=[['מועד',when(g.startTime)+' · '+hm(g.startTime)]];
+    if(g.venue&&g.venue.name) info.push(['אולם',g.venue.name]);
+    const tv=(g.tvNetworks||[]).filter(t=>!t.countryId||t.countryId===6).map(t=>t.name);
+    if(tv.length) info.push(['שידור',tv.join(', ')]);
+    if(/ניטרלי/.test(g.winDescription||'')) info.push(['הערה','משחק באולם ניטרלי']);
+    return o+'<section class="bkx-sec">'+head('פרטי המשחק')+'<dl class="bkx-card bkx-info">'+info.map(i=>'<div><dt>'+i[0]+'</dt><dd><bdi>'+e(i[1])+'</bdi></dd></div>').join('')+'</dl></section>';
+  }
+
+  /* ---------- render ---------- */
+  let cur=null;
+  function center(sel){ const el=main.querySelector(sel); if(!el) return; const p=el.parentElement; const a=el.getBoundingClientRect(),b=p.getBoundingClientRect(); p.scrollLeft+= (a.left+a.width/2)-(b.left+b.width/2); }
+  function paint(html){ const b=main.querySelector('#bkx-body')||main; b.innerHTML=html; }
+  async function render(mode){
+    const my=++gen; const prev=route;
+    route=parse(location.hash); route.key=location.hash; cur=null;
+    const r=route;
+    if(r.v==='games') lastDay=r.day;
+    if(r.v==='tables') lastTable=r.id;
+    if(r.v==='game'&&(!prev||prev.key!==r.key)) boxSide='home', boxMode='main';
+    const tab=r.v==='game'?(r.tab=(prev&&(prev.v==='game'?prev.tab:prev.v))||'home'):r.v;
+    root.querySelectorAll('.bkx-nav button').forEach(b=>{const a=b.dataset.v===tab; b.classList.toggle('on',a); if(a) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');});
+    main.classList.toggle('narrow',r.v==='game');
+    const y=mode==='restore'?(scrollMem[r.key]||0):mode==='keep'?(window.scrollY||0):0;
+    if(r.v==='games'){ main.innerHTML=daysBar(r.day)+'<div id="bkx-body">'+loader('טוען משחקים…')+'</div>'; center('.bkx-day.on'); }
+    else if(r.v==='tables'){ main.innerHTML=tablesShell(r.id); center('.bkx-chip.on'); }
+    else main.innerHTML=(r.v==='game'?backBtn:'')+loader(r.v==='game'?'טוען משחק…':'טוען משחקים…');
+    if(mode!=='keep') sbbJump(0);
+    try{
+      await fill(r,my,false);
+      if(my===gen&&y) sbbJump(y);
+    }catch(err){
+      if(my!==gen) return;
+      console.warn('ספורט BB כדורסל:',err&&err.message);
+      paint((r.v==='game'?backBtn:'')+errorBox());
+    }
+  }
+  async function fill(r,my,fresh){
+    let D,html;
+    if(r.v==='home'){ D=await loadHome(fresh); if(my!==gen) return; html=homeHtml(D); }
+    else if(r.v==='games'){ D=await loadDay(r.day,fresh); if(my!==gen) return; html=gamesHtml(D,r.day); }
+    else if(r.v==='tables'){ D=await loadTable(r.id); if(my!==gen) return; html=tableView(D,r.id); }
+    else { D=await loadGame(r.id,fresh); if(my!==gen) return; if(!fresh&&D.g&&ABROAD[D.g.awayCompetitor.id]&&!ABROAD[D.g.homeCompetitor.id]) boxSide='away'; if(fresh&&cur&&cur.st&&cur.st.length&&D.st&&!D.st.length) D.st=cur.st; html=gameHtml(D); }
+    cur=D;
+    const keep=[...main.querySelectorAll('.bkx-scroll,#bkx-body .bkx-chips')].map(x=>x.scrollLeft);
+    const mini=fresh&&document.getElementById('bkx-mini'); const mh=mini&&mini.innerHTML;
+    paint(html);
+    [...main.querySelectorAll('.bkx-scroll,#bkx-body .bkx-chips')].forEach((x,i)=>{ if(keep[i]) x.scrollLeft=keep[i]; });
+    if(r.v==='home'){ if(mh) document.getElementById('bkx-mini').innerHTML=mh; else fillMini(my); }
+  }
+  function tick(){
+    if(!on||document.hidden||!route||!cur) return;
+    const r=route, now=Date.now();
+    const hot=g=>g&&(live(g)||(pre(g)&&ts(g)-now<120000&&now-ts(g)<4*36e5));
+    const gs=r.v==='home'?cur.games:r.v==='games'?cur:r.v==='game'?[cur.g]:[];
+    if(gs.some(hot)) fill(r,gen,true).catch(()=>{});
+  }
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) tick(); });
+
+  window.addEventListener('click',ev=>{
+    const t=ev.target.closest&&ev.target.closest('[data-bkx],.bkx-date');
+    if(!t) return;
+    if(t.classList.contains('bkx-date')){ try{ if(t.showPicker&&matchMedia('(pointer:fine)').matches) t.showPicker(); }catch(err){} return; }
+    if(ev.metaKey||ev.ctrlKey) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const a=t.dataset.bkx, v=t.dataset.v;
+    if(a==='enter') return enter();
+    if(a==='exit') return exit();
+    if(a==='go') return go(t.getAttribute('href'));
+    if(a==='tab'){ const h=v==='home'?H:v==='games'?H+'/games'+(lastDay&&lastDay!==today()?'/'+lastDay:''):H+'/tables/'+lastTable; return go(h); }
+    if(a==='day') return go(H+'/games/'+v,true);
+    if(a==='table') return go(H+'/tables/'+v,true);
+    if(a==='retry') return render('keep');
+    if(a==='back'){ if(innerDepth()>0) history.back(); else go(H,true); return; }
+    if(a==='filter'){ filter=+v; const c=main.querySelector('.bkx-chips'), x=c?c.scrollLeft:0; paint(gamesHtml(cur,route.day)); const c2=main.querySelector('.bkx-chips'); if(c2) c2.scrollLeft=x; return; }
+    if(a==='mode'){ boxMode=v; const b=document.getElementById('bkx-box'); if(b&&cur&&cur.g) b.outerHTML=boxHtml(cur.g); return; }
+    if(a==='side'){ boxSide=v; const b=document.getElementById('bkx-box'); if(b&&cur&&cur.g) b.outerHTML=boxHtml(cur.g); }
+  },true);
+  return {nav,boot,isOn:()=>on,LEAGUES};
+})();
 bootFromHash();
 })();
 
