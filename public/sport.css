@@ -2832,7 +2832,7 @@ header.site-header .header-top{display:none!important}
 .x-more-end{opacity:.8}
 @keyframes xspin{to{transform:rotate(360deg)}}
 
-/* v133 / v185: updates — toolbar, times, full images, groups, actions */
+/* v134 / v186: updates — toolbar, times, full images, actions */
 .x-tools{display:flex;align-items:center;gap:8px;margin:0 12px 10px;direction:rtl}
 .x-tool{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(196,255,42,.22);background:rgba(18,24,18,.85);color:#DDE6CF;font:800 .76rem Heebo,Rubik,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .x-tool:active{transform:scale(.96)}
@@ -2864,19 +2864,6 @@ header.site-header .header-top{display:none!important}
 .x-act.busy{opacity:.6}
 .x-pop{margin-inline-start:auto;display:inline-flex;gap:8px;color:#7F8B99;font:700 .68rem Heebo,sans-serif}
 .x-pop span{display:inline-flex;align-items:center;gap:3px}
-.x-more-reports,.x-run-toggle{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:10px;min-height:34px;border-radius:12px;border:1px dashed rgba(196,255,42,.28);background:rgba(196,255,42,.05);color:#D8F58A;font:800 .76rem Heebo,sans-serif;cursor:pointer}
-.x-more-reports[aria-expanded="true"] svg,.x-run-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
-.x-run-toggle{width:auto;margin:0 12px 10px;padding:0 14px;border-style:solid;border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.03);color:#B7C2CF}
-.x-run{display:grid;gap:10px;margin-bottom:10px;padding-right:10px;border-right:2px solid rgba(196,255,42,.18)}
-.x-run[hidden],.x-subs[hidden]{display:none!important}
-.x-subs{display:grid;gap:8px;margin-top:8px}
-.x-sub{padding:10px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06)}
-.x-sub-top{display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap}
-.x-sub-top b{font-size:.8rem;font-weight:800}
-.x-sub-top .x-handle{display:inline;font-size:.68rem}
-.x-sub-top .x-time{flex-direction:row;gap:6px;align-items:center}
-.x-sub p{font-size:.86rem}
-.x-av.sm{width:22px;height:22px;border-radius:50%;object-fit:cover;background:#1C2430}
 .x-retry{margin-inline-start:8px;height:28px;padding:0 12px;border-radius:999px;border:1px solid rgba(196,255,42,.4);background:rgba(196,255,42,.12);color:#E9FFB0;font:800 .74rem Heebo,sans-serif;cursor:pointer}
 .x-more-err{display:inline-flex;align-items:center;gap:6px}
 .state-msg .x-retry{display:inline-flex;align-items:center}

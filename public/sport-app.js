@@ -59,9 +59,6 @@ let xInitialError=false;
 let xPendingNew=[];
 let xRefreshing=false;
 let xNoImg=(function(){ try{ return localStorage.getItem(XNOIMG_KEY)==='1'; }catch(e){ return false; } })();
-let xOpenGroups=new Set();
-let xOpenRuns=new Set();
-const X_WIN_MS=6*3600000;
 function xPad(n){ return (n<10?'0':'')+n; }
 function xIlPartsOf(ms){
   const f=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -126,11 +123,6 @@ function xMediaHtml(t){
   return '<button type="button" class="x-media" data-xzoom="'+esc(xImgUrl(t.photo,'large'))+'" aria-label="'+(kind==='video'?'וידאו מצורף — פתיחה ב-X':'הגדלת התמונה')+'">'+
     '<img class="x-photo" src="'+esc(xImgUrl(t.photo,'medium'))+'" alt="" loading="lazy" decoding="async" crossorigin="anonymous">'+badge+'</button>';
 }
-function xPop(t){
-  const likes=Number(t.likes), rts=Number(t.rts), views=Number(t.views);
-  if(!Number.isFinite(likes) && !Number.isFinite(rts) && !Number.isFinite(views)) return -1;
-  return (Number.isFinite(likes)?likes:0)+2*(Number.isFinite(rts)?rts:0)+(Number.isFinite(views)?views/200:0);
-}
 function xPopLabel(t){
   const likes=Number(t.likes), views=Number(t.views);
   const fmt=n=>n>=10000?Math.round(n/1000)+'K':n>=1000?(Math.round(n/100)/10)+'K':String(n);
@@ -138,71 +130,6 @@ function xPopLabel(t){
   if(Number.isFinite(views) && views>0) parts.push('<span title="צפיות"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>'+fmt(views)+'</span>');
   if(Number.isFinite(likes) && likes>0) parts.push('<span title="לייקים"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7.5-4.6-7.5-10A4 4 0 0 1 12 7.3 4 4 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg>'+fmt(likes)+'</span>');
   return parts.length?'<span class="x-pop">'+parts.join('')+'</span>':'';
-}
-const X_STOP=new Set('של על עם את זה זו הוא היא הם הן אני אתה אנחנו לא כן גם רק עוד כל אבל או אם כי מה מי איך למה יש אין היה היתה הייתה היו יהיה להיות אחרי לפני בין עד כמו יותר פחות כבר שוב כאן שם היום אתמול מחר עכשיו מאוד כך כדי אצל מן אל ידי אותו אותה אלה אלו זהו אחד אחת שני שתי כמה איזה ניתן אפשר צריך יכול רוצה אמר אמרה אומר אומרת הוסיף לפי בעקבות במהלך לאחר נגד תחת מול בתוך אודות לגבי עצמו עצמה שלהם שלה שלו שלנו דקות שעות שנה שנים פעם ראשון ראשונה חדש חדשה גדול גדולה טוב טובה הכי בו בה לו לה להם להן ממנו ממנה אליו אליה עליו עליה איתו איתה ממש פשוט בדיוק אולי כנראה כעת סוף תחילת דרך צפוי צפויה עשוי עשויה עשויים נמצא נמצאת הפך הפכה קיבל קיבלה הגיע הגיעה יוצא יוצאת כאשר למרות זאת בנוסף אמנם אכן הרי הנה וגם תמיד בלי ללא כולל בזמן זמן רגע הרגע הערב הבוקר הלילה שבוע החודש העונה עונה משחק המשחק משחקים קבוצה הקבוצה קבוצת מועדון המועדון שחקן השחקן שחקנים מאמן המאמן אוהדים האוהדים דיווח רשמי רשמית פרסום חשיפה סנסציה מרגש וואו סיפור הסיפור תמונה התמונה צפו סרטון'.split(' '));
-function xNorm(s){
-  return String(s||'').replace(/[\u0591-\u05C7]/g,'').replace(/['"׳״’‘“”\x60]/g,'').replace(/[^\u0590-\u05FFa-zA-Z0-9]+/g,' ').toLowerCase().trim();
-}
-function xStem(w){
-  let s=w;
-  for(let i=0;i<2;i++){
-    if(s.length>=5 && 'והבלמשכ'.indexOf(s[0])>=0 && /[\u0590-\u05FF]/.test(s[1])) s=s.slice(1);
-  }
-  return s;
-}
-function xTokens(text){
-  const out=new Set();
-  xNorm(text).split(' ').forEach(raw=>{
-    if(!raw || X_STOP.has(raw)) return;
-    const st=xStem(raw);
-    if(X_STOP.has(st)) return;
-    if(/^\d+$/.test(st)){ if(st.length>=2) out.add(st); return; }
-    if(st.length<3) return;
-    out.add(st);
-  });
-  return out;
-}
-function xSimOk(a,b,df){
-  if(a.size<2 || b.size<2) return 0;
-  const shared=[];
-  a.forEach(t=>{ if(b.has(t)) shared.push(t); });
-  if(shared.length<3) return 0;
-  const overlap=shared.length/Math.min(a.size,b.size);
-  const rare=shared.filter(t=>(df.get(t)||0)<=3).length;
-  if((rare>=3 && overlap>=0.3) || (rare>=2 && overlap>=0.6 && shared.length>=4)) return overlap;
-  return 0;
-}
-/* v185: איחוד דיווחים על אותו סיפור — מילות מפתח משותפות ונדירות בטקסט המתורגם, בחלון של 6 שעות */
-function xBuildGroups(items){
-  const toks=items.map(it=>it._tok || (it._tok=xTokens(it.text)));
-  const df=new Map();
-  toks.forEach(s=>s.forEach(t=>df.set(t,(df.get(t)||0)+1)));
-  const groups=[];
-  for(let i=0;i<items.length;i++){
-    let best=-1, bestScore=0;
-    for(let g=0;g<groups.length;g++){
-      const mem=groups[g];
-      if(!mem.some(j=>Math.abs((items[i].time||0)-(items[j].time||0))<=X_WIN_MS)) continue;
-      let all=true, sum=0;
-      for(const j of mem){
-        const sc=xSimOk(toks[i],toks[j],df);
-        if(!sc){ all=false; break; }
-        sum+=sc;
-      }
-      if(all && sum/mem.length>bestScore){ best=g; bestScore=sum/mem.length; }
-    }
-    if(best>=0) groups[best].push(i); else groups.push([i]);
-  }
-  return groups.map(mem=>{
-    const list=mem.map(i=>items[i]);
-    let lead=list[0];
-    list.forEach(t=>{
-      const p=xPop(t), q=xPop(lead);
-      if(p>q || (p===q && (t.time||0)<(lead.time||0))) lead=t;
-    });
-    const latest=Math.max.apply(null, list.map(t=>t.time||0));
-    return {key:String(lead.id), lead, items:list, latest, handle:String(lead.handle||'')};
-  }).sort((a,b)=>b.latest-a.latest);
 }
 function xActionsHtml(t){
   return '<div class="x-actions">'+
@@ -217,48 +144,20 @@ function xHeadHtml(t){
     '<div class="x-who"><b>'+esc(t.name)+'</b><bdi class="x-handle" dir="ltr">@'+esc(t.handle)+'</bdi></div>'+
     xTimeHtml(t.time)+'</div>';
 }
-function xSubHtml(t){
-  return '<div class="x-sub" data-xid="'+esc(t.id)+'">'+
-    '<div class="x-sub-top"><img class="x-av sm" src="'+esc(t.avatar)+'" alt="" width="22" height="22" decoding="async" loading="lazy"><b>'+esc(t.name)+'</b><bdi class="x-handle" dir="ltr">@'+esc(t.handle)+'</bdi>'+xTimeHtml(t.time)+'</div>'+
-    (t.text?'<p>'+esc(t.text)+'</p>':'')+
-    xMediaHtml(t)+
-    xActionsHtml(t)+
-  '</div>';
+function xCompareIdDesc(a,b){
+  a=String(a||''); b=String(b||'');
+  try{
+    const d=BigInt(b||'0')-BigInt(a||'0');
+    return d>0n?1:d<0n?-1:0;
+  }catch(e){ return b.localeCompare(a); }
 }
-function xCardHtml(g){
-  const t=g.lead;
-  const others=g.items.filter(x=>x!==t).sort((a,b)=>(b.time||0)-(a.time||0));
-  const open=xOpenGroups.has(g.key);
-  return '<article class="x-card'+(others.length?' x-grouped':'')+'" data-xid="'+esc(t.id)+'" data-xgroup="'+esc(g.key)+'">'+
+function xCardHtml(t){
+  return '<article class="x-card" data-xid="'+esc(t.id)+'">'+
     xHeadHtml(t)+
     (t.text?'<p class="x-text">'+esc(t.text)+'</p>':'')+
     xMediaHtml(t)+
     xActionsHtml(t)+
-    (others.length?'<button type="button" class="x-more-reports" data-xexpand="'+esc(g.key)+'" aria-expanded="'+(open?'true':'false')+'"><span>'+(open?'הסתרת הדיווחים הנוספים':'+'+others.length+(others.length===1?' דיווח נוסף':' דיווחים נוספים'))+'</span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>'+
-      '<div class="x-subs"'+(open?'':' hidden')+'>'+others.map(xSubHtml).join('')+'</div>':'')+
   '</article>';
-}
-/* מקור אחד ברצף: 3 כרטיסים ומעלה מאותו מקור ברצף — מציגים את הראשון ומקפלים את השאר */
-function xRenderUnits(groups){
-  const units=[];
-  let i=0;
-  while(i<groups.length){
-    let j=i+1;
-    while(j<groups.length && groups[j].handle && groups[j].handle===groups[i].handle) j++;
-    const run=groups.slice(i,j);
-    if(run.length>=3){
-      const key='run-'+run[0].key;
-      const open=xOpenRuns.has(key);
-      const hiddenCount=run.slice(1).reduce((a,g)=>a+g.items.length,0);
-      units.push(xCardHtml(run[0]));
-      units.push('<button type="button" class="x-run-toggle" data-xrun="'+esc(key)+'" aria-expanded="'+(open?'true':'false')+'"><img class="x-av sm" src="'+esc(run[0].lead.avatar)+'" alt="" width="20" height="20" decoding="async" loading="lazy"><span>'+(open?'הסתרת ':'עוד ')+hiddenCount+' עדכונים מ־'+esc(run[0].lead.name||run[0].handle)+'</span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>');
-      units.push('<div class="x-run" data-xrunbox="'+esc(key)+'"'+(open?'':' hidden')+'>'+run.slice(1).map(xCardHtml).join('')+'</div>');
-    } else {
-      run.forEach(g=>units.push(xCardHtml(g)));
-    }
-    i=j;
-  }
-  return units.join('');
 }
 function renderXFeed(){
   const box=document.getElementById('x-feed');
@@ -268,7 +167,8 @@ function renderXFeed(){
     box.innerHTML='<div class="glass state-msg">אין עדכונים להצגה כרגע — ננסה שוב בעוד רגע'+(xInitialError?'<button type="button" class="x-retry" data-xretry="initial">נסה שוב</button>':'')+'</div>';
     return;
   }
-  box.innerHTML=xRenderUnits(xBuildGroups(xItems));
+  xItems.sort((a,b)=>((b.time||0)-(a.time||0))||xCompareIdDesc(a.id,b.id));
+  box.innerHTML=xItems.map(xCardHtml).join('');
 }
 function xFindItem(id){
   return xItems.find(t=>String(t.id)===String(id)) || null;
@@ -542,20 +442,6 @@ function onXFeedClick(e){
   if(retry){
     if(retry.getAttribute('data-xretry')==='more'){ xMoreError=false; loadMoreX(); }
     else loadXFeed(true);
-    return;
-  }
-  const exp=e.target.closest('[data-xexpand]');
-  if(exp){
-    const k=exp.getAttribute('data-xexpand');
-    if(xOpenGroups.has(k)) xOpenGroups.delete(k); else xOpenGroups.add(k);
-    renderXFeed();
-    return;
-  }
-  const run=e.target.closest('[data-xrun]');
-  if(run){
-    const k=run.getAttribute('data-xrun');
-    if(xOpenRuns.has(k)) xOpenRuns.delete(k); else xOpenRuns.add(k);
-    renderXFeed();
     return;
   }
   const cp=e.target.closest('[data-xcopy]');
