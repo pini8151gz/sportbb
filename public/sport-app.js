@@ -8642,7 +8642,8 @@ try{
     enqueue('page');
     flushHits();
   });
-  setInterval(()=>{ enqueue('beat',{dur:15}); flushHits(); }, 15000);
+  /* v191: בלי פעימת "beat" כל 15 שניות — כל שליחה נכתבה כקובץ Blob נפרד והחנות נחסמה על חריגה ממכסה.
+     מדידת הכניסות נעשית עכשיו ב-Vercel Web Analytics. */
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') flushHits(); });
   window.addEventListener('pagehide', flushHits);
   window.sbbTrack=function(kind,label){ enqueue(kind||'event',{label:label||''}); flushHits(); };

@@ -33,6 +33,86 @@ function authHeaders(): Record<string, string> {
   return { authorization: "Bearer " + token(), "x-api-version": API_VERSION };
 }
 
+/*
+ * v191: מפסק לחסימת החנות. ב-29.12.2026 ‏Vercel חסם את sportbb-analytics (חריגה ממכסת Hobby):
+ * קריאה וכתיבה מחזירות 403, ורק list עובד. אחרי 403 מפסיקים לפנות ל-Blob לזמן קצוב,
+ * כדי לא לבזבז פעולות ולא להאט בקשות, ואז בודקים שוב פעם אחת.
+ */
+const BLOCK_COOLDOWN_MS = 10 * 60_000;
+let blobBlockedUntil = 0;
+
+export function blobSuspended(): boolean {
+  return Date.now() < blobBlockedUntil;
+}
+
+function noteBlobStatus(status: number): void {
+  if (status === 403) blobBlockedUntil = Date.now() + BLOCK_COOLDOWN_MS;
+  else if (status >= 200 && status < 300) blobBlockedUntil = 0;
+}
+
+/* כתיבות מווסתות: אותו קובץ נכתב לכל היותר פעם ב-BLOB_WRITE_MIN_GAP_MS, והכתיבה האחרונה נשמרת ונכתבת אחר כך. */
+export const BLOB_WRITE_MIN_GAP_MS = 10 * 60_000;
+const lastWriteAt = new Map<string, number>();
+const pendingWrites = new Map<string, unknown>();
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function flushPendingWrites(): Promise<void> {
+  flushTimer = null;
+  if (blobSuspended()) {
+    pendingWrites.clear();
+    return;
+  }
+  const now = Date.now();
+  let nextIn = Infinity;
+  for (const [pathname, data] of [...pendingWrites]) {
+    const last = lastWriteAt.get(pathname) || 0;
+    const wait = last + BLOB_WRITE_MIN_GAP_MS - now;
+    if (wait > 0) {
+      nextIn = Math.min(nextIn, wait);
+      continue;
+    }
+    pendingWrites.delete(pathname);
+    lastWriteAt.set(pathname, now);
+    try {
+      await blobPutJson(pathname, data);
+    } catch {
+      /* לא קריטי */
+    }
+  }
+  if (pendingWrites.size && Number.isFinite(nextIn)) scheduleFlush(nextIn);
+}
+
+function scheduleFlush(ms: number): void {
+  if (flushTimer) return;
+  flushTimer = setTimeout(() => {
+    flushPendingWrites().catch(() => undefined);
+  }, Math.max(1000, ms));
+  (flushTimer as unknown as { unref?: () => void }).unref?.();
+}
+
+/**
+ * כתיבה מווסתת ולא זורקת: אם הקובץ נכתב לאחרונה, הערך החדש נשמר בזיכרון וייכתב כשיעבור המרווח.
+ * מחזירה true אם נכתב עכשיו.
+ */
+export async function blobPutJsonThrottled(pathname: string, data: unknown): Promise<boolean> {
+  if (!blobConfigured() || blobSuspended()) return false;
+  const now = Date.now();
+  const last = lastWriteAt.get(pathname) || 0;
+  if (now - last < BLOB_WRITE_MIN_GAP_MS) {
+    pendingWrites.set(pathname, data);
+    scheduleFlush(last + BLOB_WRITE_MIN_GAP_MS - now);
+    return false;
+  }
+  pendingWrites.delete(pathname);
+  lastWriteAt.set(pathname, now);
+  try {
+    await blobPutJson(pathname, data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function israelDay(ts: number): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jerusalem",
@@ -56,19 +136,27 @@ export async function blobPutJson(pathname: string, data: unknown): Promise<void
     },
     body: JSON.stringify(data),
   });
+  noteBlobStatus(res.status);
   if (!res.ok) throw new Error("blob put " + res.status);
 }
 
+const knownUrls = new Map<string, string>();
+
 export async function blobGetJson<T>(urlOrPath: string): Promise<T | null> {
+  if (blobSuspended()) return null;
   let url = urlOrPath;
   if (!/^https?:/.test(url)) {
-    const meta = await blobHead(urlOrPath);
+    // v191: כתובת של קובץ פרטי קבועה, אז head נשמר בזיכרון ולא נקרא שוב (חוסך פעולה פשוטה בכל קריאה).
+    const known = knownUrls.get(urlOrPath);
+    const meta = known || (await blobHead(urlOrPath));
     if (!meta) return null;
+    knownUrls.set(urlOrPath, meta);
     url = meta;
   }
   const u = new URL(url);
   u.searchParams.set("cache", "0");
   const res = await fetch(u, { headers: { authorization: "Bearer " + token() } });
+  noteBlobStatus(res.status);
   if (!res.ok) return null;
   try {
     return (await res.json()) as T;
@@ -78,9 +166,11 @@ export async function blobGetJson<T>(urlOrPath: string): Promise<T | null> {
 }
 
 async function blobHead(pathname: string): Promise<string | null> {
+  if (blobSuspended()) return null;
   const res = await fetch(API + "?" + new URLSearchParams({ url: pathname }).toString(), {
     headers: authHeaders(),
   });
+  noteBlobStatus(res.status);
   if (!res.ok) return null;
   const j = (await res.json()) as { url?: string };
   return j.url || null;
@@ -89,6 +179,7 @@ async function blobHead(pathname: string): Promise<string | null> {
 export type BlobItem = { url: string; pathname: string; uploadedAt: string };
 
 export async function blobList(prefix: string): Promise<BlobItem[]> {
+  if (blobSuspended()) throw new Error("blob suspended");
   const out: BlobItem[] = [];
   let cursor = "";
   for (let i = 0; i < 200; i++) {

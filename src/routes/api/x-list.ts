@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { blobConfigured, blobGetJson, blobList, blobPutJson } from "@/lib/analytics-blob";
+import { blobConfigured, blobGetJson, blobList, blobPutJsonThrottled, blobSuspended } from "@/lib/analytics-blob";
 
 const LIST =
   "https://syndication.twitter.com/srv/timeline-list/list-id/2077441250601672902?dnt=true&showHeader=false&theme=dark&lang=he";
@@ -53,6 +53,8 @@ let cache: { at: number; items: Item[] } | null = null;
 let heMemCache: HeCache | null = null;
 let fullMemCache: FullCache | null = null;
 let archiveMem: { at: number; items: ArchiveItem[] } | null = null;
+// v191: הארכיון נשמר בזיכרון המופע 5 דקות (במקום 15 שניות), כדי לצמצם list וקריאות ל-Blob.
+const ARCHIVE_MEM_TTL_MS = 5 * 60_000;
 let refreshInflight: Promise<ArchiveItem[]> | null = null;
 
 function decodeEntities(s: string): string {
@@ -147,7 +149,7 @@ async function readHeCacheFromBlob(): Promise<HeCache> {
 async function writeHeCacheToBlob(map: HeCache): Promise<void> {
   if (!blobConfigured()) return;
   try {
-    await blobPutJson(HE_CACHE_PATH, trimHeCache(map));
+    await blobPutJsonThrottled(HE_CACHE_PATH, trimHeCache(map));
   } catch {
     /* לא קריטי */
   }
@@ -172,7 +174,7 @@ async function writeFullCache(map: FullCache): Promise<void> {
   fullMemCache = trimByTs(map, FULL_CACHE_MAX) as FullCache;
   if (!blobConfigured()) return;
   try {
-    await blobPutJson(FULL_CACHE_PATH, fullMemCache);
+    await blobPutJsonThrottled(FULL_CACHE_PATH, fullMemCache);
   } catch {
     /* לא קריטי */
   }
@@ -307,7 +309,7 @@ async function readSnapshot(): Promise<Item[]> {
 async function writeSnapshot(items: Item[]) {
   if (!blobConfigured()) return;
   try {
-    await blobPutJson(SNAPSHOT, items);
+    await blobPutJsonThrottled(SNAPSHOT, items);
   } catch {
     /* לא קריטי */
   }
@@ -422,7 +424,9 @@ function dedupeArchive(chunks: ArchiveItem[][]): ArchiveItem[] {
 }
 
 async function loadArchive(force = false, fast = false): Promise<ArchiveItem[]> {
-  if (!force && archiveMem && Date.now() - archiveMem.at < 15_000) return archiveMem.items;
+  if (!force && archiveMem && Date.now() - archiveMem.at < ARCHIVE_MEM_TTL_MS) return archiveMem.items;
+  // v191: כשהחנות חסומה אין טעם לקרוא ממנה; מגישים את מה שיש בזיכרון (או ריק, ואז נופלים לרשימה החיה).
+  if (blobSuspended()) return archiveMem?.items || [];
   if (fast) {
     const quick = await loadArchiveFast();
     if (quick) {
@@ -508,7 +512,7 @@ async function mergeArchive(incoming: ArchiveItem[]): Promise<ArchiveItem[]> {
   for (const month of touched) {
     const list = groups.get(month) || [];
     try {
-      await blobPutJson(shardPath(month), { items: sortNewest(list) });
+      await blobPutJsonThrottled(shardPath(month), { items: sortNewest(list) });
     } catch {
       /* לא קריטי */
     }
@@ -516,7 +520,7 @@ async function mergeArchive(incoming: ArchiveItem[]): Promise<ArchiveItem[]> {
   const meta = await readMeta();
   const months = [...new Set([...(meta.months || []), ...groups.keys()])].sort();
   try {
-    await blobPutJson(ARCHIVE_META, { months, updatedAt: Date.now(), count: all.length } satisfies ArchiveMeta);
+    await blobPutJsonThrottled(ARCHIVE_META, { months, updatedAt: Date.now(), count: all.length } satisfies ArchiveMeta);
   } catch {
     /* לא קריטי */
   }
@@ -563,7 +567,13 @@ function looksTruncated(tw: Record<string, unknown>, cleaned: string): boolean {
 }
 
 async function fetchTimelineHtml(): Promise<string> {
-  const headers = { "user-agent": "Mozilla/5.0", accept: "text/html,application/xhtml+xml" };
+  // v191: סינדיקציית X מחזירה 429 לבקשות עם user-agent "Mozilla/5.0" בלבד; עם UA מלא של דפדפן היא מחזירה 200.
+  const headers = {
+    "user-agent":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "accept-language": "en-US,en;q=0.9",
+  };
   let status = 0;
   try {
     const res = await fetch(LIST, { headers, signal: AbortSignal.timeout(8000) });
@@ -574,6 +584,17 @@ async function fetchTimelineHtml(): Promise<string> {
     }
   } catch {
     status = status || 0;
+  }
+  try {
+    // v191: ניסיון ישיר נוסף לפני הפרוקסי (allorigins נכשל כרגע עם 500).
+    const again = await fetch(LIST, { headers, signal: AbortSignal.timeout(8000) });
+    if (again.ok) {
+      const html = await again.text();
+      if (html.includes("__NEXT_DATA__")) return html;
+    }
+    status = again.status || status;
+  } catch {
+    /* ממשיכים לפרוקסי */
   }
   // גיבוי כשסינדיקציית X מחזירה 429 מכתובת השרת
   const proxy = "https://api.allorigins.win/raw?url=" + encodeURIComponent(LIST);
@@ -998,6 +1019,54 @@ function scheduleArchiveRefresh(request: Request): void {
   keepAlive(request, task);
 }
 
+/*
+ * v191: גיבוי כשהארכיון ב-Blob לא זמין (החנות נחסמה ב-29.12.2026) או ריק.
+ * מושכים את הרשימה החיה מ-X, משלימים טקסט מלא ומתרגמים (מטמון התרגום בזיכרון המופע; אם Gemini לא זמין מוצג המקור),
+ * ושומרים בזיכרון. כשל משיכה לא מוחק רשימה קודמת, וניסיון חוזר מווסת.
+ */
+let liveMem: { at: number; items: ArchiveItem[] } | null = null;
+let liveInflight: Promise<ArchiveItem[]> | null = null;
+let liveLastAttemptAt = 0;
+const LIVE_FRESH_MS = 60_000;
+const LIVE_RETRY_MS = 20_000;
+
+async function liveFallbackList(): Promise<ArchiveItem[]> {
+  if (liveMem && Date.now() - liveMem.at < LIVE_FRESH_MS) return liveMem.items;
+  if (liveInflight) return liveInflight;
+  if (Date.now() - liveLastAttemptAt < LIVE_RETRY_MS) return liveMem?.items || [];
+  liveLastAttemptAt = Date.now();
+  liveInflight = (async () => {
+    let pulled: Pulled[] = [];
+    try {
+      pulled = await pull();
+    } catch (err) {
+      console.error("x-list live fallback pull failed", err instanceof Error ? err.message : "err");
+    }
+    if (!pulled.length) return liveMem?.items || [];
+    const previous = liveMem?.items || [];
+    let items: ArchiveItem[] = pulled;
+    try {
+      items = await expandFullTexts(pulled, previous);
+    } catch {
+      items = pulled;
+    }
+    try {
+      items = await translateArchiveItems(
+        items.map((it) => ({ ...it })),
+        previous,
+      );
+    } catch {
+      /* בלי תרגום מציגים את המקור */
+    }
+    const merged = dedupeArchive([previous, items]);
+    liveMem = { at: Date.now(), items: sortNewest(merged) };
+    return liveMem.items;
+  })().finally(() => {
+    liveInflight = null;
+  });
+  return liveInflight;
+}
+
 function wantsPaged(url: URL): boolean {
   const p = url.searchParams;
   return ["limit", "before", "from", "to", "paged"].some((k) => p.has(k));
@@ -1012,11 +1081,12 @@ export const Route = createFileRoute("/api/x-list")({
         try {
           const paged = wantsPaged(url);
           let archive: ArchiveItem[];
+          let liveFallback = false;
           if (paged) {
             // v183: קריאה מדורגת/מסוננת לא מחכה לרענון מ-X (שנכשל/נתקע לעיתים קרובות על 429 ו-timeout).
             // מגישים מיד מהארכיון ב-Blob, והרענון רץ ברקע ובוויסות.
             archive = await loadArchive(false, true);
-            if (!archive.length) {
+            if (!archive.length && !blobSuspended()) {
               const snap = await readSnapshot();
               archive = (Array.isArray(snap) ? snap : []).map((it) => ({
                 ...it,
@@ -1024,8 +1094,14 @@ export const Route = createFileRoute("/api/x-list")({
                 text: it.text,
               }));
             }
-            scheduleArchiveRefresh(request);
-            scheduleMetaEnrich(request);
+            if (!archive.length) {
+              // v191: הארכיון לא זמין או ריק — נופלים לרשימה החיה המתורגמת, כדי שלשונית העדכונים לא תהיה ריקה.
+              archive = await liveFallbackList();
+              liveFallback = true;
+            } else {
+              scheduleArchiveRefresh(request);
+              scheduleMetaEnrich(request);
+            }
           } else {
             const fresh = cache && Date.now() - cache.at < 40_000 && archiveMem && Date.now() - archiveMem.at < 40_000;
             archive = fresh && archiveMem ? archiveMem.items : await refreshArchive();
@@ -1040,7 +1116,10 @@ export const Route = createFileRoute("/api/x-list")({
             }
             if (cache?.items?.length) return Response.json(cache.items, { headers });
             const snap = await readSnapshot();
-            return Response.json(Array.isArray(snap) ? snap : [], { headers });
+            if (Array.isArray(snap) && snap.length) return Response.json(snap, { headers });
+            // v191: אין ארכיון ואין snapshot (למשל כשה-Blob חסום) — הרשימה החיה.
+            const live = await liveFallbackList();
+            return Response.json(sortNewest(live).slice(0, 16).map(publicItem), { headers });
           }
 
           const limitRaw = Number(url.searchParams.get("limit") || "20");
@@ -1055,10 +1134,13 @@ export const Route = createFileRoute("/api/x-list")({
           const page = items.slice(0, limit);
           const hasMore = items.length > page.length;
           const nextCursor = hasMore && page.length ? cursorOf(page[page.length - 1]) : null;
-          const repaired = await translateArchiveItems(
-            page.map((it) => ({ ...it })),
-            archive,
-          );
+          // v191: הרשימה החיה כבר תורגמה בגיבוי; לא מתרגמים שוב.
+          const repaired = liveFallback
+            ? page
+            : await translateArchiveItems(
+                page.map((it) => ({ ...it })),
+                archive,
+              );
           return Response.json(
             {
               items: repaired.map(publicItem),
@@ -1072,9 +1154,32 @@ export const Route = createFileRoute("/api/x-list")({
         } catch {
           if (!wantsPaged(url)) {
             const snap = await readSnapshot();
-            return Response.json(cache?.items?.length ? cache.items : snap, { headers });
+            if (cache?.items?.length) return Response.json(cache.items, { headers });
+            if (Array.isArray(snap) && snap.length) return Response.json(snap, { headers });
+            const live = await liveFallbackList().catch(() => []);
+            return Response.json(live.slice(0, 16).map(publicItem), { headers });
           }
-          return Response.json({ items: [], nextCursor: null, hasMore: false, count: 0, total: 0 }, { headers });
+          // v191: גם בשגיאה מנסים את הרשימה החיה לפני שמחזירים רשימה ריקה.
+          try {
+            const live = sortNewest(await liveFallbackList());
+            const limitRaw = Number(url.searchParams.get("limit") || "20");
+            const limit = Number.isFinite(limitRaw) ? Math.min(50, Math.max(1, Math.floor(limitRaw))) : 20;
+            const rest = applyBefore(live, url.searchParams.get("before") || "");
+            const page = rest.slice(0, limit);
+            const hasMore = rest.length > page.length;
+            return Response.json(
+              {
+                items: page.map(publicItem),
+                nextCursor: hasMore && page.length ? cursorOf(page[page.length - 1]) : null,
+                hasMore,
+                count: page.length,
+                total: live.length,
+              },
+              { headers },
+            );
+          } catch {
+            return Response.json({ items: [], nextCursor: null, hasMore: false, count: 0, total: 0 }, { headers });
+          }
         }
       },
     },

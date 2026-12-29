@@ -7,6 +7,8 @@ import {
   type StoredEvent,
 } from "@/lib/analytics-blob";
 
+const STORE_HITS_IN_BLOB = false;
+
 const clip = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f]/g, "").slice(0, n);
 
 export type HitEvent = {
@@ -30,6 +32,10 @@ export async function ingestHits(sidRaw: string, vidRaw: string, events: HitEven
   if (!dbConfigured()) {
     // v179: בלי DATABASE_URL — שומרים ב-Vercel Blob (PGLite לא עולה ב-Vercel).
     if (!blobConfigured()) return { ok: false, stored: false };
+    // v191: מדידת הכניסות של האתר עברה ל-Vercel Web Analytics (הופעל 29.12.2026).
+    // כל /api/hit כתב קובץ Blob נפרד, כולל פעימת "beat" כל 15 שניות מכל גולש — זה היה הצרכן העיקרי
+    // של פעולות הכתיבה, והחנות נחסמה על חריגה ממכסת Hobby. לכן לא כותבים יותר אירועים ל-Blob.
+    if (!STORE_HITS_IN_BLOB) return { ok: true, stored: false };
     const now = Date.now();
     const stored: StoredEvent[] = events.slice(0, 40).map((ev) => ({
       ts: now,
