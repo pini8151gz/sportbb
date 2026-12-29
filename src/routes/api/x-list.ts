@@ -812,7 +812,7 @@ function parseIsraelDateTime(raw: string, bound: "from" | "to"): number | null {
   let utc = wall - jerusalemOffsetMs(wall);
   utc = wall - jerusalemOffsetMs(utc);
   if (bound === "to" && dateOnly) utc += 999;
-  if (bound === "to" && m[4] && !m[6]) utc += 59_999;
+  if (bound === "to" && m[4] && !m[6]) utc += 999;
   return utc;
 }
 

@@ -51,8 +51,6 @@ let xCursor=null;
 let xHasMore=true;
 let xLoading=false;
 let xGen=0;
-let xFilterFrom='';
-let xFilterTo='';
 let xObserver=null;
 function xWhen(t){
   if(!t) return '';
@@ -70,122 +68,9 @@ function xCardHtml(t){
     (t.photo?'<img class="x-photo" src="'+esc(t.photo)+'" alt="" loading="lazy" decoding="async">':'')+
     '</a>';
 }
-function xFmtLocal(v){
-  if(!v) return '';
-  const m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  if(!m) return v;
-  return m[3]+'.'+m[2]+'.'+m[1]+' '+m[4]+':'+m[5];
-}
-let xFilterKind='';
-let xFilterLabel='';
-let xSheetOpen=false;
-let xSheetPrevFocus=null;
-const X_CAL_SVG='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3.2"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17.2h.01M12 17.2h.01" stroke-width="2.4"/></svg>';
-function xIlParts(ms){
-  const f=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-  const o={};
-  f.formatToParts(new Date(ms)).forEach(p=>{o[p.type]=p.value;});
-  return o;
-}
-function xIlInput(ms){
-  const o=xIlParts(ms);
-  return o.year+'-'+o.month+'-'+o.day+'T'+o.hour+':'+o.minute;
-}
-function xIlDayStart(offsetDays){
-  const o=xIlParts(Date.now()+offsetDays*86400000);
-  return o.year+'-'+o.month+'-'+o.day+'T00:00';
-}
-function xIlDayEnd(offsetDays){
-  const o=xIlParts(Date.now()+offsetDays*86400000);
-  return o.year+'-'+o.month+'-'+o.day+'T23:59';
-}
-function xShortLocal(v){
-  const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  if(!m) return v||'';
-  return m[3]+'.'+m[2]+' · '+m[4]+':'+m[5];
-}
 function ensureXChrome(){
   const box=document.getElementById('x-feed');
   if(!box) return;
-  if(!document.getElementById('x-filter')){
-    const bar=document.createElement('div');
-    bar.id='x-filter';
-    bar.className='x-filter';
-    bar.setAttribute('role','group');
-    bar.setAttribute('aria-label','סינון עדכונים לפי תאריך ושעה');
-    bar.innerHTML='<button type="button" class="x-filter-btn" id="x-filter-toggle" aria-label="סינון לפי תאריך ושעה" aria-haspopup="dialog" aria-expanded="false" aria-controls="x-filter-sheet">'+
-      '<span class="x-filter-ico">'+X_CAL_SVG+'</span></button>'+
-      '<span class="x-filter-pill" id="x-filter-pill" hidden><span id="x-filter-pill-text"></span>'+
-      '<button type="button" class="x-filter-pill-x" id="x-filter-clear" aria-label="איפוס הסינון"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>';
-    box.parentNode.insertBefore(bar, box);
-    bar.querySelector('#x-filter-toggle').addEventListener('click',()=>{ if(xSheetOpen) closeXSheet(); else openXSheet(); });
-    bar.querySelector('#x-filter-clear').addEventListener('click',()=>{ clearXFilter(); });
-  }
-  if(!document.getElementById('x-filter-sheet')){
-    const wrap=document.createElement('div');
-    wrap.id='x-filter-sheet';
-    wrap.className='x-fsheet';
-    wrap.hidden=true;
-    wrap.innerHTML='<div class="x-fsheet-back" data-xclose="1"></div>'+
-      '<div class="x-fsheet-panel" role="dialog" aria-modal="true" aria-labelledby="x-fsheet-title" tabindex="-1">'+
-        '<div class="x-fsheet-grip" aria-hidden="true"></div>'+
-        '<div class="x-fsheet-head"><b id="x-fsheet-title">סינון לפי תאריך ושעה</b>'+
-          '<button type="button" class="x-fsheet-x" data-xclose="1" aria-label="סגירה"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
-        '<div class="x-fsheet-chips" role="group" aria-label="בחירה מהירה">'+
-          '<button type="button" class="x-fchip" data-xpreset="1h">שעה אחרונה</button>'+
-          '<button type="button" class="x-fchip" data-xpreset="3h">3 שעות</button>'+
-          '<button type="button" class="x-fchip" data-xpreset="today">היום</button>'+
-          '<button type="button" class="x-fchip" data-xpreset="yesterday">אתמול</button>'+
-          '<button type="button" class="x-fchip" data-xpreset="all">הכל</button>'+
-        '</div>'+
-        '<label class="x-fsheet-dt"><span>מתאריך ושעה <small>(אחורה בזמן)</small></span>'+
-          '<input type="datetime-local" id="x-filter-at" dir="ltr" aria-label="מתאריך ושעה, הצגת עדכונים מהמועד הזה ואחורה"></label>'+
-      '</div>';
-    document.body.appendChild(wrap);
-    wrap.addEventListener('click',e=>{
-      if(e.target.closest('[data-xclose]')){ closeXSheet(); return; }
-      const chip=e.target.closest('[data-xpreset]');
-      if(chip){ applyXPreset(chip.getAttribute('data-xpreset')); closeXSheet(); }
-    });
-    const at=wrap.querySelector('#x-filter-at');
-    at.addEventListener('change',()=>{
-      const v=at.value||'';
-      if(!v){ if(xFilterKind==='at'){ clearXFilter(); } closeXSheet(); return; }
-      xFilterFrom='';
-      xFilterTo=v;
-      xFilterKind='at';
-      xFilterLabel=xShortLocal(v);
-      syncXFilterUi();
-      resetAndLoadX(true);
-      closeXSheet();
-    });
-    const panel=wrap.querySelector('.x-fsheet-panel');
-    let sy=null, dy=0;
-    panel.addEventListener('touchstart',e=>{ if(e.touches.length===1 && panel.scrollTop<=0){ sy=e.touches[0].clientY; dy=0; } },{passive:true});
-    panel.addEventListener('touchmove',e=>{
-      if(sy==null) return;
-      dy=e.touches[0].clientY-sy;
-      if(dy>0){ panel.style.transition='none'; panel.style.transform='translateY('+dy+'px)'; }
-    },{passive:true});
-    const endSwipe=()=>{
-      if(sy==null) return;
-      panel.style.transition=''; panel.style.transform='';
-      const close=dy>60;
-      sy=null; dy=0;
-      if(close) closeXSheet();
-    };
-    panel.addEventListener('touchend',endSwipe);
-    panel.addEventListener('touchcancel',endSwipe);
-    wrap.addEventListener('keydown',e=>{
-      if(e.key==='Escape'){ e.stopPropagation(); closeXSheet(); return; }
-      if(e.key!=='Tab') return;
-      const f=[...panel.querySelectorAll('button,input,[tabindex]:not([tabindex="-1"])')].filter(el=>!el.disabled && el.offsetParent!==null);
-      if(!f.length) return;
-      const first=f[0], last=f[f.length-1];
-      if(e.shiftKey && (document.activeElement===first || document.activeElement===panel)){ e.preventDefault(); last.focus(); }
-      else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); }
-    });
-  }
   if(!document.getElementById('x-sentinel')){
     const sent=document.createElement('div');
     sent.id='x-sentinel';
@@ -195,83 +80,11 @@ function ensureXChrome(){
   }
   bindXObserver();
 }
-function openXSheet(){
-  const wrap=document.getElementById('x-filter-sheet');
-  if(!wrap) return;
-  xSheetPrevFocus=document.activeElement;
-  wrap.hidden=false;
-  void wrap.offsetWidth;
-  wrap.classList.add('open');
-  xSheetOpen=true;
-  document.body.classList.add('x-fsheet-open');
-  const t=document.getElementById('x-filter-toggle');
-  if(t) t.setAttribute('aria-expanded','true');
-  wrap.querySelectorAll('[data-xpreset]').forEach(c=>{
-    const k=c.getAttribute('data-xpreset');
-    const on = xFilterKind ? k===xFilterKind : k==='all';
-    c.classList.toggle('on', on);
-    c.setAttribute('aria-pressed', on?'true':'false');
-  });
-  const at=wrap.querySelector('#x-filter-at');
-  if(at){ at.max=xIlInput(Date.now()+60000); at.value = xFilterKind==='at' ? xFilterTo : ''; }
-  const panel=wrap.querySelector('.x-fsheet-panel');
-  setTimeout(()=>{ try{ panel.focus({preventScroll:true}); }catch{ panel.focus(); } }, 30);
-}
-function closeXSheet(){
-  const wrap=document.getElementById('x-filter-sheet');
-  if(!wrap || !xSheetOpen) return;
-  xSheetOpen=false;
-  wrap.classList.remove('open');
-  document.body.classList.remove('x-fsheet-open');
-  const t=document.getElementById('x-filter-toggle');
-  if(t) t.setAttribute('aria-expanded','false');
-  setTimeout(()=>{ if(!xSheetOpen) wrap.hidden=true; }, 220);
-  const back=(xSheetPrevFocus && document.contains(xSheetPrevFocus)) ? xSheetPrevFocus : t;
-  if(back){ try{ back.focus({preventScroll:true}); }catch{ back.focus(); } }
-}
-document.addEventListener('keydown',e=>{ if(e.key==='Escape' && xSheetOpen) closeXSheet(); });
-function applyXPreset(k){
-  const at=document.getElementById('x-filter-at');
-  if(at) at.value='';
-  if(k==='all'){ clearXFilter(); return; }
-  if(k==='1h'){ xFilterFrom=xIlInput(Date.now()-3600000); xFilterTo=''; xFilterLabel='שעה אחרונה'; }
-  else if(k==='3h'){ xFilterFrom=xIlInput(Date.now()-3*3600000); xFilterTo=''; xFilterLabel='3 שעות'; }
-  else if(k==='today'){ xFilterFrom=xIlDayStart(0); xFilterTo=''; xFilterLabel='היום'; }
-  else if(k==='yesterday'){ xFilterFrom=xIlDayStart(-1); xFilterTo=xIlDayEnd(-1); xFilterLabel='אתמול'; }
-  else return;
-  xFilterKind=k;
-  syncXFilterUi();
-  resetAndLoadX(true);
-}
-function clearXFilter(){
-  xFilterFrom=''; xFilterTo=''; xFilterKind=''; xFilterLabel='';
-  const at=document.getElementById('x-filter-at');
-  if(at) at.value='';
-  syncXFilterUi();
-  resetAndLoadX(true);
-}
-function syncXFilterUi(){
-  const btn=document.getElementById('x-filter-toggle');
-  const pill=document.getElementById('x-filter-pill');
-  const txt=document.getElementById('x-filter-pill-text');
-  const on=!!(xFilterFrom||xFilterTo);
-  if(btn){
-    btn.classList.toggle('on', on);
-    btn.setAttribute('aria-label', on ? 'סינון לפי תאריך ושעה, פעיל: '+(xFilterLabel||'') : 'סינון לפי תאריך ושעה');
-  }
-  if(pill) pill.hidden=!on;
-  if(txt && on){
-    if(!xFilterLabel){
-      xFilterLabel = xFilterKind==='at' ? xShortLocal(xFilterTo) : (xFilterFrom?xShortLocal(xFilterFrom):xShortLocal(xFilterTo));
-    }
-    txt.textContent=xFilterLabel;
-  }
-}
 function setXSentinel(state){
   const sent=document.getElementById('x-sentinel');
   if(!sent) return;
   if(state==='loading') sent.innerHTML='<span class="x-more-load"><i></i>טוען עדכונים קודמים…</span>';
-  else if(state==='end' && xItems.length) sent.innerHTML='<span class="x-more-end">אין עדכונים ישנים יותר בטווח הזה</span>';
+  else if(state==='end' && xItems.length) sent.innerHTML='<span class="x-more-end">אין עדכונים ישנים יותר</span>';
   else sent.innerHTML='';
 }
 function paintXFeed(items){
@@ -282,8 +95,7 @@ function paintXFeed(items){
   const list=(items||[]).filter(t=>t && t.id && !xSeen.has(String(t.id)) && (xSeen.add(String(t.id))||true));
   xItems=list;
   if(!list.length){
-    const filtered=!!(xFilterFrom||xFilterTo);
-    box.innerHTML='<div class="glass state-msg">'+(filtered?'אין עדכונים בטווח שנבחר':'אין עדכונים להצגה כרגע — ננסה שוב בעוד רגע')+'</div>';
+    box.innerHTML='<div class="glass state-msg">אין עדכונים להצגה כרגע — ננסה שוב בעוד רגע</div>';
     return;
   }
   box.innerHTML=list.map(xCardHtml).join('');
@@ -309,8 +121,6 @@ function xQuery(before){
   q.set('limit','20');
   q.set('paged','1');
   if(before) q.set('before', before);
-  if(xFilterFrom) q.set('from', xFilterFrom);
-  if(xFilterTo) q.set('to', xFilterTo);
   return '/api/x-list?'+q.toString();
 }
 function bindXObserver(){
@@ -323,16 +133,6 @@ function bindXObserver(){
     loadMoreX();
   }, {root:null, rootMargin:'800px 0px', threshold:0});
   xObserver.observe(sent);
-}
-function resetAndLoadX(force){
-  xCursor=null;
-  xHasMore=true;
-  xFeedAt=0;
-  xItems=[];
-  xSeen=new Set();
-  const box=document.getElementById('x-feed');
-  if(box && force) box.innerHTML='<div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div>';
-  loadXFeed(true);
 }
 function loadMoreX(){
   if(xLoading || !xHasMore) return;
@@ -354,9 +154,7 @@ function loadXPage(more){
     if(!more){
       xFeedAt=Date.now();
       paintXFeed(items);
-      if(!xFilterFrom && !xFilterTo){
-        try{ localStorage.setItem(XFEED_KEY, JSON.stringify(items)); }catch{}
-      }
+      try{ localStorage.setItem(XFEED_KEY, JSON.stringify(items)); }catch{}
     } else {
       appendXItems(items);
     }
@@ -387,15 +185,11 @@ function loadXFeed(force){
   const box=document.getElementById('x-feed');
   if(!box) return;
   ensureXChrome();
-  syncXFilterUi();
   if(!force && xFeedAt && Date.now()-xFeedAt<25000 && box.querySelector('.x-card')) return;
-  if(!force && xItems.length && box.querySelector('.x-card') && !xFilterFrom && !xFilterTo){
-    // רענון עדין של הראש בלי למחוק עדכונים ישנים שכבר נטענו
-  }
   if(!box.querySelector('.x-card')){
     try{
       const w=JSON.parse(localStorage.getItem(XFEED_KEY)||'null');
-      if(w&&w.length && !xFilterFrom && !xFilterTo) paintXFeed(w);
+      if(w&&w.length) paintXFeed(w);
     }catch{}
   }
   if(force) xGen++;
