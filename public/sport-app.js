@@ -180,18 +180,40 @@ function ensureXChrome(){
     const bar=document.createElement('div');
     bar.id='x-tools';
     bar.className='x-tools';
-    bar.innerHTML='<button type="button" class="x-tool" id="x-refresh" aria-label="רענון העדכונים"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/></svg><span>רענן</span></button>'+
-      '<button type="button" class="x-tool" id="x-img-toggle" aria-pressed="'+(xNoImg?'true':'false')+'"><svg class="x-ic-on" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m20.5 16-4.8-4.8L6 19"/></svg><svg class="x-ic-off" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.4 5H18a2.5 2.5 0 0 1 2.5 2.5v7.6"/><path d="M20.5 16.5V16"/><path d="M17 19H6a2.5 2.5 0 0 1-2.5-2.5V7.5"/></svg><span class="x-img-label"></span></button>'+
+    bar.innerHTML='<div class="x-tools-seg">'+
+      '<button type="button" class="x-tool" id="x-refresh" aria-label="רענון העדכונים" aria-busy="false"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/></svg><span>רענן</span></button>'+
+      '<button type="button" class="x-tool" id="x-img-toggle" role="switch" aria-checked="'+(xNoImg?'false':'true')+'" aria-label="הצגת תמונות בעדכונים"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m20.5 16-4.8-4.8L6 19"/></svg><span class="x-img-label">תמונות</span><span class="x-switch" aria-hidden="true"><i></i></span></button>'+
+      '</div>'+
       '<span class="x-auto" id="x-auto" aria-live="polite"></span>';
     box.parentNode.insertBefore(bar, box);
     bar.querySelector('#x-refresh').addEventListener('click',()=>refreshXNew(true));
     bar.querySelector('#x-img-toggle').addEventListener('click',()=>{
       xNoImg=!xNoImg;
-      try{ localStorage.setItem(XNOIMG_KEY, xNoImg?'1':'0'); }catch(e){}
       syncXTools();
-      renderXFeed();
+      if(xNoImg) box.classList.add('noimg');
+      /* התגובה למגע נצבעת מיד; עדכון הפיד והשמירה מתבצעים אחרי הציור */
+      if(xImgToggleTimer) xImgToggleTimer.cancel();
+      xImgToggleTimer=xAfterPaint(()=>{
+        xImgToggleTimer=null;
+        try{ localStorage.setItem(XNOIMG_KEY, xNoImg?'1':'0'); }catch(e){}
+        renderXFeed();
+        setTimeout(xMaybeFill,60);
+      });
+    });
+    bar.querySelectorAll('.x-tool').forEach(b=>{
+      let timer=null, downAt=0;
+      const release=()=>{
+        clearTimeout(timer);
+        const wait=Math.max(0,120-(Date.now()-downAt));
+        timer=setTimeout(()=>b.classList.remove('pressed'),wait);
+      };
+      b.addEventListener('pointerdown',()=>{ clearTimeout(timer); downAt=Date.now(); b.classList.add('pressed'); },{passive:true});
+      b.addEventListener('pointerup',release,{passive:true});
+      b.addEventListener('pointercancel',release,{passive:true});
+      b.addEventListener('pointerleave',()=>{ if(b.classList.contains('pressed')) release(); },{passive:true});
     });
     syncXTools();
+    if(xFeedAt) xSetUpdated(xFeedAt);
   }
   if(!document.getElementById('x-new-pill')){
     const pill=document.createElement('button');
@@ -218,10 +240,8 @@ function ensureXChrome(){
 function syncXTools(){
   const t=document.getElementById('x-img-toggle');
   if(!t) return;
-  t.setAttribute('aria-pressed', xNoImg?'true':'false');
+  t.setAttribute('aria-checked', xNoImg?'false':'true');
   t.classList.toggle('on', xNoImg);
-  const lab=t.querySelector('.x-img-label');
-  if(lab) lab.textContent=xNoImg?'הצגת תמונות':'ללא תמונות';
 }
 function setXSentinel(state){
   const sent=document.getElementById('x-sentinel');
@@ -314,6 +334,7 @@ function loadXPage(more){
     xMoreError=false;
     if(!more){
       xFeedAt=Date.now();
+      xSetUpdated(xFeedAt);
       paintXFeed(items);
       try{ localStorage.setItem(XFEED_KEY, JSON.stringify(items)); }catch(e){}
     } else {
@@ -357,6 +378,29 @@ function loadXFeed(force){
   xMoreError=false;
   loadXPage(false);
 }
+let xImgToggleTimer=null;
+function xAfterPaint(fn){
+  /* מריצים לאחר ציור הפריים הבא, עם גיבוי אם הדפדפן לא מצייר פריימים */
+  let done=false;
+  const run=()=>{
+    if(done) return;
+    done=true;
+    clearTimeout(timer);
+    fn();
+  };
+  const timer=setTimeout(run,120);
+  if(!document.hidden && typeof requestAnimationFrame==='function') requestAnimationFrame(()=>setTimeout(run,0));
+  else setTimeout(run,0);
+  return {cancel(){ done=true; clearTimeout(timer); }};
+}
+function xSetUpdated(ms){
+  const auto=document.getElementById('x-auto');
+  if(!auto) return;
+  const o=xIlPartsOf(ms||Date.now());
+  auto.textContent='עודכן '+o.hour+':'+o.minute;
+  auto.classList.remove('err');
+}
+
 /* ===== v185: רענון אוטומטי + כפתור רענן ===== */
 let xAutoTimer=null;
 function startXAuto(){
@@ -390,14 +434,37 @@ function applyPendingNew(scroll){
   xSyncPill();
   if(scroll) window.scrollTo({top:0, behavior:'smooth'});
 }
+let xRefreshManual=false;
+let xRefreshStarted=0;
+let xRefreshVisualTimer=null;
+function xSetRefreshBusy(on){
+  const btn=document.getElementById('x-refresh');
+  if(!btn) return;
+  btn.classList.toggle('busy',on);
+  btn.setAttribute('aria-busy',on?'true':'false');
+}
 function refreshXNew(manual){
-  if(xRefreshing) return Promise.resolve();
+  if(xRefreshing){
+    /* רענון אוטומטי כבר רץ: מציגים מיד שהלחיצה נקלטה */
+    if(manual){
+      xRefreshManual=true;
+      xRefreshStarted=Date.now();
+      clearTimeout(xRefreshVisualTimer);
+      xSetRefreshBusy(true);
+    }
+    return Promise.resolve();
+  }
   if(!xItems.length){ if(manual) loadXFeed(true); return Promise.resolve(); }
   xRefreshing=true;
-  const btn=document.getElementById('x-refresh');
-  if(btn && manual) btn.classList.add('busy');
+  xRefreshManual=!!manual;
+  xRefreshStarted=Date.now();
+  clearTimeout(xRefreshVisualTimer);
+  if(manual) xSetRefreshBusy(true);
+  else xSetRefreshBusy(false);
   const gen=xGen;
-  return xFetchJson(xQuery(null)).then(data=>{
+  /* הממשק מתעדכן מיד, והבקשה יוצאת ברקע בלי לחסום את הלחיצה */
+  const request=manual ? new Promise(resolve=>xAfterPaint(resolve)).then(()=>xFetchJson(xQuery(null))) : xFetchJson(xQuery(null));
+  return request.then(data=>{
     if(gen!==xGen) return;
     const items=Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
     xFeedAt=Date.now();
@@ -419,14 +486,17 @@ function refreshXNew(manual){
       renderXFeed();
     }
     xSyncPill();
-    const auto=document.getElementById('x-auto');
-    if(auto && manual){ const o=xIlPartsOf(Date.now()); auto.textContent='עודכן '+o.hour+':'+o.minute; }
+    xSetUpdated(xFeedAt);
   }).catch(()=>{
     const auto=document.getElementById('x-auto');
-    if(auto && manual) auto.textContent='הרענון נכשל';
+    if(auto && (manual || xRefreshManual)){ auto.textContent='הרענון נכשל'; auto.classList.add('err'); }
   }).finally(()=>{
+    const wasManual=manual || xRefreshManual;
     xRefreshing=false;
-    if(btn) btn.classList.remove('busy');
+    xRefreshManual=false;
+    const remain=wasManual ? Math.max(0,500-(Date.now()-xRefreshStarted)) : 0;
+    if(remain) xRefreshVisualTimer=setTimeout(()=>xSetRefreshBusy(false),remain);
+    else xSetRefreshBusy(false);
   });
 }
 window.addEventListener('scroll',()=>{
