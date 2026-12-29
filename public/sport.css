@@ -2811,7 +2811,8 @@ header.site-header .header-top{display:none!important}
 
 /* Results: share + calendar on the date-strip row, below the divider */
 #page-results > main{position:relative}
-#page-results .results-head{position:absolute!important;left:10px;top:0;height:68px;margin:10px 0 0!important;padding:0!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;z-index:5;width:auto}
+/* keep the buttons beside the centred 720px day strip on wide screens */
+#page-results .results-head{position:absolute!important;left:max(10px,calc((100% - 720px)/2 + 10px));top:0;height:68px;margin:10px 0 0!important;padding:0!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;z-index:5;width:auto}
 #page-results .results-actions{padding-top:0!important;gap:7px!important;direction:ltr}
 #page-results .results-actions .cal-btn{width:38px!important;height:38px!important;min-height:38px!important;border-radius:12px!important;background:rgba(18,24,18,0.85)!important;border:1px solid rgba(196,255,42,0.16)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,0.05),0 2px 8px rgba(0,0,0,0.35)}
 #page-results .day-strip{margin-top:10px!important;padding-left:104px!important;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 92px,#000 112px,#000 100%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 92px,#000 112px,#000 100%)}
@@ -3063,3 +3064,6 @@ body .sbb-err{display:flex;flex-direction:column;align-items:center;text-align:c
 }
 #page-home .abx-card .abx-fig.home .abx-ph.cut{-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%);mask-image:linear-gradient(90deg,transparent,#000 18%);;right:-4px}
 #page-home .abx-card .abx-fig.away .abx-ph.cut{-webkit-mask-image:linear-gradient(270deg,transparent,#000 18%);mask-image:linear-gradient(270deg,transparent,#000 18%);;left:-4px}
+/* Let long team names in tables and key-player stat labels wrap instead of being cut off */
+.br-club .nm{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2}
+.ov2-kp-st i{white-space:normal;overflow:visible;text-overflow:clip;text-align:center;line-height:1.15;overflow-wrap:anywhere}

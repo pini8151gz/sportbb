@@ -3843,7 +3843,8 @@ function layoutPitch(players,side,formation){
   const band=side==='home'?{y0:54,y1:91}:{y0:9,y1:46};
   const isGk=p=>/שוער|GK|Goal/i.test(String((p&&(p.formPos||p.pos))||''));
   let pts=[];
-  const hasYard=players.some(p=>p.yard&&(p.yard.fieldLine!=null||p.yard.fieldSide!=null));
+  const yardKeys=new Set(players.filter(p=>p.yard&&(p.yard.fieldLine!=null||p.yard.fieldSide!=null)).map(p=>p.yard.fieldLine+':'+p.yard.fieldSide));
+  const hasYard=yardKeys.size>0&&yardKeys.size>=players.length-2;
   if(hasYard){
     players.forEach(p=>{
       const fl=p.yard&&p.yard.fieldLine!=null?Number(p.yard.fieldLine):50;
@@ -3864,7 +3865,8 @@ function layoutPitch(players,side,formation){
     const counts=formationRows(sorted.length,formation);
     const rows=[];
     let idx=0;
-    if(sorted[idx]&&rank(sorted[idx])===0) rows.push([sorted[idx++]]);
+    /* formationRows assumes one goalkeeper before the outfield rows */
+    if(sorted[idx]&&(rank(sorted[idx])===0||counts.reduce((a,b)=>a+b,0)===sorted.length-1)) rows.push([sorted[idx++]]);
     counts.forEach(cnt=>{
       const slice=sorted.slice(idx,idx+cnt);
       if(slice.length) rows.push(slice);
@@ -3887,7 +3889,8 @@ function layoutPitch(players,side,formation){
     for(let i=0;i<pts.length;i++){
       for(let j=i+1;j<pts.length;j++){
         if(isGk(pts[i].p)||isGk(pts[j].p)) continue;
-        const dx=pts[j].x-pts[i].x, dy=pts[j].y-pts[i].y;
+        let dx=pts[j].x-pts[i].x; const dy=pts[j].y-pts[i].y;
+        if(!dx&&!dy) dx=0.5;
         const nx=dx/minX, ny=dy/minY;
         const d=Math.hypot(nx,ny)||0.01;
         if(d<1){
@@ -4174,38 +4177,120 @@ function stNum(bag,type){return (bag[type]&&bag[type].n)||0}
 function xgFromShots(shots,num){
   return (shots||[]).filter(s=>Number(s.competitorNum)===num).reduce((a,s)=>a+(parseFloat(s.xg)||0),0);
 }
+/* Official 365 team statistics (/game/stats/). Summing per-player stats is wrong for a team:
+   player stat 25 is woodwork (not corners), touches are not possession, and games without
+   per-player stats (cups, Liga Alef) rendered as all zeros. */
+const teamGameStats=new Map();
+function loadTeamGameStats(g, ttl, expect){
+  if(!g||!g.id||(!g.started&&!g.isLive&&!g.isDone)) return Promise.resolve(null);
+  const key=String(g.id);
+  const url=API_BASE+'/game/stats/?'+COMMON+'&games='+g.id;
+  const get=async n=>{ const d=await fetchJson(url+(n?'&_='+Date.now()+n:g.isLive?'&_='+Math.floor(Date.now()/ttl):''), ttl).catch(()=>null); return (d&&Array.isArray(d.statistics))?d.statistics:[]; };
+  const job=(async()=>{
+    let list=await get(0);
+    /* 365 now and then answers with an empty body for a game that has stats */
+    for(let n=1;!list.length&&expect&&n<=2;n++) list=await get(n);
+    return list;
+  })().then(list=>{
+    if(!list.length) return null;
+    const bags={};
+    for(const s of list){
+      const n=parseFloat(String(s.value==null?'':s.value));
+      if(!isFinite(n)) continue;
+      (bags[String(s.competitorId)]=bags[String(s.competitorId)]||{})[s.id]=n;
+    }
+    teamGameStats.set(key,bags);
+    return bags;
+  }).catch(()=>null);
+  return Promise.race([job,new Promise(r=>setTimeout(()=>r(null),4000))]);
+}
+function matchStatModel(g, game, c){
+  const bags=teamGameStats.get(String(g&&g.id));
+  const hid=String((game&&game.homeCompetitor&&game.homeCompetitor.id)||(g.home&&g.home.id));
+  const aid=String((game&&game.awayCompetitor&&game.awayCompetitor.id)||(g.away&&g.away.id));
+  const H=(bags&&bags[hid])||{}, A=(bags&&bags[aid])||{};
+  const has=id=>H[id]!=null||A[id]!=null;
+  const pair=id=>has(id)?[H[id]||0,A[id]||0]:null;
+  const {hBag,aBag}=c;
+  const players=Object.keys(hBag).length+Object.keys(aBag).length>0;
+  const calc=c.touchH+c.touchA+c.xgH+c.xgA+c.shH+c.shA+c.shots>0;
+  const official=(H[10]||0)+(A[10]||0)+(H[3]||0)+(A[3]||0)+(H[8]||0)+(A[8]||0)>0;
+  if(!official&&!calc) return null;
+  const pick=(id,h,a,ok)=>official&&has(id)?pair(id):(ok?[h,a]:null);
+  const fromBag=(id,t)=>pick(id,stNum(hBag,t),stNum(aBag,t),players);
+  let xg=official&&(H[76]||A[76])?pair(76):((c.xgH+c.xgA)?[c.xgH,c.xgA]:null);
+  let poss=(official&&(H[10]||A[10]))?pair(10):(c.touchH+c.touchA?[c.possH,c.possA]:null);
+  const sh=pick(3,c.shH,c.shA,calc), sot=pick(4,c.sotH,c.sotA,calc);
+  let off=fromBag(5,5);
+  /* some feeds send 0-0 for shots off target although other shots were taken */
+  if(off&&!players&&!off[0]&&!off[1]&&sh&&sot&&(sh[0]+sh[1])>(sot[0]+sot[1])) off=null;
+  let pass=(c.passH!=null||c.passA!=null)?[c.passH||0,c.passA||0]:null;
+  if(official&&H[21]>0&&A[21]>0&&has(19)) pass=[Math.round((H[19]||0)/H[21]*100),Math.round((A[19]||0)/A[21]*100)];
+  const rows=[
+    ['שערים צפויים (xG)',xg,2,'xg'],
+    ['שליטה בכדור %',poss,0,'poss'],
+    ['בעיטות',sh,0,'sh'],
+    ['בעיטות למסגרת',sot,0],
+    ['בעיטות מחוץ',off,0],
+    ['קרנות',official?pair(8):null,0],
+    ['עבירות',fromBag(12,42),0],
+    ['נבדלים',fromBag(9,9),0],
+    ['דיוק מסירות %',pass,0],
+    ['הצלות',fromBag(23,23),0],
+    ['כרטיסים צהובים',pick(1,c.yH,c.yA,true),0],
+    ['כרטיסים אדומים',(official&&(H[2]||A[2]))?pair(2):null,0],
+    ['התקפות',(official&&!players&&(H[11]||A[11]))?pair(11):null,0],
+    ['בעיטות חופשיות',(official&&!players&&has(13)&&!has(12))?pair(13):null,0]
+  ].filter(r=>r[1]).map(r=>({label:r[0],h:r[1][0],a:r[1][1],dec:r[2]||undefined,k:r[3]}));
+  let bc=null;
+  const scored=[Math.round(stNum(hBag,87)),Math.round(stNum(aBag,87))];
+  const missed=fromBag(36,36);
+  if(official?has(24):players){
+    const m=(missed||[0,0]).map(Math.round);
+    const tot=(official&&has(24))?pair(24):[0,1].map(i=>Math.max(scored[i]+m[i],Math.round(stNum(i?aBag:hBag,24))));
+    const consistent=players&&[0,1].every(i=>scored[i]+m[i]===tot[i]);
+    bc={tot,scored:consistent?scored:null,missed:missed?m:null};
+  }
+  return {rows,xg:xg||[0,0],poss:poss||[0,0],sh:sh||[0,0],bc};
+}
+function seedBigChanceBags(bc,hBag,aBag){
+  if(!bc) return;
+  [[hBag,0],[aBag,1]].forEach(([b,i])=>{ const s=(bc.scored||[0,0])[i]; b[87]={n:s}; b[24]={n:bc.tot[i]-s}; b[36]={n:(bc.missed||[0,0])[i]}; });
+}
+function trimBigChances(html,bc){
+  if(!bc) return '';
+  return html.replace(/<div class="glass bc-cell"><div class="k">(הובקעו|הוחמצו)<\/div>.*?<\/div><\/div>/g,(x,k)=>(k==='הובקעו'?bc.scored:bc.missed)?x:'');
+}
+function teamStatModelArgs(hBag,aBag,shots,cards){
+  const shotOnly=shots.filter(s=>s.type===0 || s.xg!=null);
+  const touchH=stNum(hBag,45), touchA=stNum(aBag,45), t=touchH+touchA;
+  const possH=t?Math.round(touchH/t*100):0;
+  const isSot=s=>s.outcome&&(s.outcome.id===0||s.outcome.id===2||/גול|הצלה|Goal|Save/i.test(s.outcome.name||''));
+  const n=(k,f)=>shotOnly.filter(s=>s.competitorNum===k&&(!f||f(s))).length;
+  return {hBag,aBag,touchH,touchA,possH,possA:t?100-possH:0,shots:shotOnly.length,
+    passH:hBag[19]&&hBag[19].att?Math.round(hBag[19].ok/hBag[19].att*100):null,
+    passA:aBag[19]&&aBag[19].att?Math.round(aBag[19].ok/aBag[19].att*100):null,
+    xgH:stNum(hBag,76)||xgFromShots(shotOnly,1), xgA:stNum(aBag,76)||xgFromShots(shotOnly,2),
+    shH:stNum(hBag,3)||n(1), shA:stNum(aBag,3)||n(2),
+    sotH:stNum(hBag,4)||n(1,isSot), sotA:stNum(aBag,4)||n(2,isSot),
+    yH:cards('h',/צהוב|Yellow/i), yA:cards('a',/צהוב|Yellow/i)};
+}
 function buildMatchStats(g, game, memMap){
   const hBag=teamStatBag(game&&game.homeCompetitor);
   const aBag=teamStatBag(game&&game.awayCompetitor);
   const shots=(game&&game.chartEvents&&game.chartEvents.events)||[];
   const shotOnly=shots.filter(s=>s.type===0 || s.xg!=null);
-  const cornersH=shots.filter(e=>e.competitorNum===1&&e.subType===2).length;
-  const cornersA=shots.filter(e=>e.competitorNum===2&&e.subType===2).length;
   const evs=(game&&game.events)||[];
   const cards=(side,re)=>evs.filter(e=>{
     const n=((e.eventType&&e.eventType.name)||'')+((e.eventType&&e.eventType.subTypeName)||'');
     const isH=String(e.competitorId)===String(g.home.id);
     return re.test(n) && (side==='h'?isH:!isH);
   }).length;
-  const touchH=stNum(hBag,45), touchA=stNum(aBag,45);
-  const possT=touchH+touchA;
-  const possH=possT?Math.round(touchH/possT*100):0;
-  const possA=possT?100-possH:0;
-  const passH=hBag[19]&&hBag[19].att?Math.round(hBag[19].ok/hBag[19].att*100):null;
-  const passA=aBag[19]&&aBag[19].att?Math.round(aBag[19].ok/aBag[19].att*100):null;
-  let xgH=stNum(hBag,76), xgA=stNum(aBag,76);
-  if(!xgH) xgH=xgFromShots(shotOnly,1);
-  if(!xgA) xgA=xgFromShots(shotOnly,2);
-  let shH=stNum(hBag,3), shA=stNum(aBag,3);
-  if(!shH) shH=shotOnly.filter(s=>s.competitorNum===1).length;
-  if(!shA) shA=shotOnly.filter(s=>s.competitorNum===2).length;
-  let sotH=stNum(hBag,4), sotA=stNum(aBag,4);
-  if(!sotH) sotH=shotOnly.filter(s=>s.competitorNum===1&&(s.outcome&&(s.outcome.id===0||s.outcome.id===2||/גול|הצלה|Goal|Save/i.test(s.outcome.name||'')))).length;
-  if(!sotA) sotA=shotOnly.filter(s=>s.competitorNum===2&&(s.outcome&&(s.outcome.id===0||s.outcome.id===2||/גול|הצלה|Goal|Save/i.test(s.outcome.name||'')))).length;
-  const hasAny=xgH+xgA+shH+shA+touchH+touchA+cornersH+cornersA+shotOnly.length+evs.length>0;
-  if(!hasAny){
+  const model=matchStatModel(g, game, teamStatModelArgs(hBag,aBag,shots,cards));
+  if(!model){
     return {html:'', strip:'', has:false};
   }
+  const [xgH,xgA]=model.xg, [possH,possA]=model.poss, [shH,shA]=model.sh;
   const fmt=(v,dec)=>dec?Number(v).toFixed(dec):String(Math.round(v));
   const row=(label,hv,av,dec)=>{
     const h=+hv||0,a=+av||0,t=h+a;
@@ -4216,33 +4301,25 @@ function buildMatchStats(g, game, memMap){
       '<div class="st-track"><i class="af" style="width:'+ap+'%"></i><i class="hf" style="width:'+hp+'%"></i></div>'+
       '<b class="a">'+fmt(a,dec)+'</b></div></div>';
   };
-  const rows=[
-    row('שערים צפויים (xG)',xgH,xgA,2),
-    row('שליטה בכדור %',possH,possA,0),
-    row('בעיטות',shH,shA,0),
-    row('בעיטות למסגרת',sotH,sotA,0),
-    row('בעיטות מחוץ',stNum(hBag,5),stNum(aBag,5),0),
-    row('קרנות',Math.max(cornersH,stNum(hBag,25)),Math.max(cornersA,stNum(aBag,25)),0),
-    row('עבירות',stNum(hBag,42),stNum(aBag,42),0),
-    row('נבדלים',stNum(hBag,9),stNum(aBag,9),0),
-    (passH!=null||passA!=null)?row('דיוק מסירות %',passH||0,passA||0,0):'',
-    row('הצלות',stNum(hBag,23),stNum(aBag,23),0),
-    row('כרטיסים צהובים',cards('h',/צהוב|Yellow/i),cards('a',/צהוב|Yellow/i),0)
-  ].join('');
+  const rows=model.rows.map(r=>row(r.label,r.h,r.a,r.dec)).join('');
+  const hasK=k=>model.rows.some(r=>r.k===k);
   const strip='<div class="live-strip-stats">'+
-    '<div class="glass ls-cell"><div class="k">xG</div><div class="v"><span>'+fmt(xgH,2)+'</span><span>'+fmt(xgA,2)+'</span></div></div>'+
-    '<div class="glass ls-cell"><div class="k">שליטה</div><div class="v"><span>'+possH+'%</span><span>'+possA+'%</span></div></div>'+
-    '<div class="glass ls-cell"><div class="k">בעיטות</div><div class="v"><span>'+Math.round(shH)+'</span><span>'+Math.round(shA)+'</span></div></div>'+
+    (!hasK('xg')?'':'<div class="glass ls-cell"><div class="k">xG</div><div class="v"><span>'+fmt(xgH,2)+'</span><span>'+fmt(xgA,2)+'</span></div></div>')+
+    (!hasK('poss')?'':'<div class="glass ls-cell"><div class="k">שליטה</div><div class="v"><span>'+possH+'%</span><span>'+possA+'%</span></div></div>')+
+    (!hasK('sh')?'':'<div class="glass ls-cell"><div class="k">בעיטות</div><div class="v"><span>'+Math.round(shH)+'</span><span>'+Math.round(shA)+'</span></div></div>')+
     '</div>';
   const map=shotMapHtml(shots,g,memMap);
   const head='<div class="st-head">'+
     '<span>'+logoImg(g.home.id,'tlogo')+esc(g.home.name)+'</span>'+
     '<span>'+logoImg(g.away.id,'tlogo')+esc(g.away.name)+'</span></div>';
-  const bc='<div class="bc-row">'+
-    '<div class="glass bc-cell"><div class="k">מצבים גדולים</div><div class="v">'+Math.round(stNum(hBag,24)+stNum(hBag,87))+' – '+Math.round(stNum(aBag,24)+stNum(aBag,87))+'</div></div>'+
-    '<div class="glass bc-cell"><div class="k">הובקעו</div><div class="v">'+Math.round(stNum(hBag,87))+' – '+Math.round(stNum(aBag,87))+'</div></div>'+
-    '<div class="glass bc-cell"><div class="k">הוחמצו</div><div class="v">'+Math.round(stNum(hBag,36))+' – '+Math.round(stNum(aBag,36))+'</div></div>'+
+  /* the cells below read types 24+87 (total), 87 (scored) and 36 (missed) */
+  seedBigChanceBags(model.bc,hBag,aBag);
+  let bc='<div class="bc-row">'+
+    '<div class="glass bc-cell"><div class="k">מצבים גדולים</div><div class="v" dir="ltr">'+Math.round(stNum(aBag,24)+stNum(aBag,87))+' – '+Math.round(stNum(hBag,24)+stNum(hBag,87))+'</div></div>'+
+    '<div class="glass bc-cell"><div class="k">הובקעו</div><div class="v" dir="ltr">'+Math.round(stNum(aBag,87))+' – '+Math.round(stNum(hBag,87))+'</div></div>'+
+    '<div class="glass bc-cell"><div class="k">הוחמצו</div><div class="v" dir="ltr">'+Math.round(stNum(aBag,36))+' – '+Math.round(stNum(hBag,36))+'</div></div>'+
     '</div>';
+  bc=trimBigChances(bc,model.bc);
   return {html:'<div class="glass st-box">'+head+rows+'</div>'+xgChartHtml(shotOnly.filter(s=>+s.xg>0),xgH,xgA)+bc+map, strip:'', has:true, live:true};
 }
 async function loadPreMatchBundle(g){
@@ -4425,6 +4502,7 @@ async function buildMatchDetail(g, inSheet){
   const game=(data&&(data.game||((data.games||[])[0])))||null;
   if(game) applyLiveGame(g, game);
   const h2hGame=null;
+  const teamStatsP=loadTeamGameStats(g, ttl, !!(game&&game.hasStats));
   const nets=game&&(game.tvNetworks||game.tvNetwork||game.broadcasts);
   if(nets&&(Array.isArray(nets)?nets.length:nets)){
     applyTv(g, Array.isArray(nets)?nets:[nets], game.id);
@@ -4462,7 +4540,7 @@ async function buildMatchDetail(g, inSheet){
   try{ await hydrateReturnLegs([g]); }catch(e){}
   const legSc=firstLegScores(g);
   if(legSc){
-    rows.push('<div class="m-row"><span class="m-ico">🔁</span><b>גומלין:</b> '+esc(shortName(g.away.name,14))+' <b dir="ltr">'+legSc.away+' – '+legSc.home+'</b> '+esc(shortName(g.home.name,14))+'</div>');
+    rows.push('<div class="m-row"><span class="m-ico">🔁</span><b>גומלין:</b> '+esc(shortName(g.home.name,14))+' <b dir="ltr">'+legSc.away+' – '+legSc.home+'</b> '+esc(shortName(g.away.name,14))+'</div>');
   }
   const meta=rows.length?'<div class="glass fx-meta">'+rows.join('')+'</div>':'';
 
@@ -4526,7 +4604,9 @@ async function buildMatchDetail(g, inSheet){
     }
   }
   const hasXI=l=>!!(l&&l.players&&l.players.filter(p=>p&&p.name).length>=7);
-  const needH=!hasXI(homeL), needA=!hasXI(awayL);
+  /* a guessed lineup only makes sense before or during a match */
+  const luOver=!!(g.isDone||(game&&Number(game.statusGroup)===4));
+  const needH=!luOver&&!hasXI(homeL), needA=!luOver&&!hasXI(awayL);
   if(needH||needA){
     const [hs,as,hLast,aLast]=await Promise.all([
       needH?squadAthletes(g.home.id):Promise.resolve([]),
@@ -4569,7 +4649,7 @@ async function buildMatchDetail(g, inSheet){
     if(awayL&&awayL.coach)coaches.push('<button type="button" class="player-open" data-aid="'+(awayL.coach.id||'')+'" data-aname="'+esc(awayL.coach.name)+'" data-role="coach" style="display:flex;align-items:center;gap:8px;background:none;border:none;color:inherit">'+playerImg(awayL.coach.id,awayL.coach.name,36)+' <span>'+esc(awayL.coach.name)+'<span class="ev-sub">'+esc(g.away.name)+'</span></span></button>');
     if(coaches.length) pitch+='<div class="coach-row">'+coaches.join('')+'</div>';
   }else{
-    pitch='<div class="glass state-msg">ההרכב המשוער טרם פורסם</div>';
+    pitch='<div class="glass state-msg">'+(luOver?'הרכבי הקבוצות למשחק הזה לא זמינים':'ההרכב המשוער טרם פורסם')+'</div>';
   }
 
   const pred=(game&&game.promotedPredictions&&game.promotedPredictions.predictions&&game.promotedPredictions.predictions[0])||null;
@@ -4630,6 +4710,7 @@ async function buildMatchDetail(g, inSheet){
     : '';
   const lineupExtras=bench+missing;
 
+  await teamStatsP;
   const liveStats=buildMatchStats(g, game, memMap);
   const preBundle=await preP;
   const stats=liveStats.has?liveStats:preMatchStatsHtml(g, game, preBundle);
@@ -4988,7 +5069,7 @@ function cupPairHtml(m, curG, compName){
   const tag=clickable?'button':'div';
   const attrs=clickable?(' type="button" class="cup-pair match-open'+(isFocus?' is-focus':'')+'" data-gid="'+esc(String(m.id))+'"'):(' class="cup-pair'+(isFocus?' is-focus':'')+'"');
   const mid=done
-    ? '<span class="cup-pair-sc" dir="ltr">'+hSc+' : '+aSc+'</span>'
+    ? '<span class="cup-pair-sc" dir="ltr">'+aSc+' : '+hSc+'</span>'
     : '<span class="cup-pair-vs">VS</span><span class="cup-pair-dt">'+esc(dt)+(isCur&&tm?' · '+esc(tm):'')+'</span>';
   return '<'+tag+attrs+'>'+
     (isFocus?'<span class="cup-focus-tag">'+(isCur?'המשחק הנוכחי':'מסלול המשחק')+'</span>':'')+
@@ -6140,6 +6221,7 @@ function tabShareBtn(kind){
 function lineupHead(btn, pitchHtml){
   pitchHtml=pitchHtml||'';
   const m=/^<div class="probable-banner[^"]*">[\s\S]*?<\/div>/.exec(pitchHtml);
+  if(pitchHtml.startsWith('<div class="glass state-msg">הרכבי הקבוצות')) return pitchHtml;
   if(!m) return btn+pitchHtml;
   return '<div class="lu-head">'+m[0]+btn+'</div>'+pitchHtml.slice(m[0].length);
 }
@@ -7678,46 +7760,14 @@ function collectLiveStatRows(g, game){
   const hBag=teamStatBag(game.homeCompetitor);
   const aBag=teamStatBag(game.awayCompetitor);
   const shots=(game.chartEvents&&game.chartEvents.events)||[];
-  const shotOnly=shots.filter(s=>s.type===0 || s.xg!=null);
-  const cornersH=shots.filter(e=>e.competitorNum===1&&e.subType===2).length;
-  const cornersA=shots.filter(e=>e.competitorNum===2&&e.subType===2).length;
   const evs=game.events||[];
   const cards=(side,re)=>evs.filter(e=>{
     const n=((e.eventType&&e.eventType.name)||'')+((e.eventType&&e.eventType.subTypeName)||'');
     const isH=String(e.competitorId)===String(g.home.id);
     return re.test(n) && (side==='h'?isH:!isH);
   }).length;
-  const touchH=stNum(hBag,45), touchA=stNum(aBag,45);
-  const possT=touchH+touchA;
-  const possH=possT?Math.round(touchH/possT*100):0;
-  const possA=possT?100-possH:0;
-  const passH=hBag[19]&&hBag[19].att?Math.round(hBag[19].ok/hBag[19].att*100):null;
-  const passA=aBag[19]&&aBag[19].att?Math.round(aBag[19].ok/aBag[19].att*100):null;
-  let xgH=stNum(hBag,76), xgA=stNum(aBag,76);
-  if(!xgH) xgH=xgFromShots(shotOnly,1);
-  if(!xgA) xgA=xgFromShots(shotOnly,2);
-  let shH=stNum(hBag,3), shA=stNum(aBag,3);
-  if(!shH) shH=shotOnly.filter(s=>s.competitorNum===1).length;
-  if(!shA) shA=shotOnly.filter(s=>s.competitorNum===2).length;
-  let sotH=stNum(hBag,4), sotA=stNum(aBag,4);
-  if(!sotH) sotH=shotOnly.filter(s=>s.competitorNum===1&&(s.outcome&&(s.outcome.id===0||s.outcome.id===2||/גול|הצלה|Goal|Save/i.test(s.outcome.name||'')))).length;
-  if(!sotA) sotA=shotOnly.filter(s=>s.competitorNum===2&&(s.outcome&&(s.outcome.id===0||s.outcome.id===2||/גול|הצלה|Goal|Save/i.test(s.outcome.name||'')))).length;
-  const hasAny=xgH+xgA+shH+shA+touchH+touchA+cornersH+cornersA+shotOnly.length+evs.length>0;
-  if(!hasAny) return [];
-  const rows=[
-    {label:'שערים צפויים (xG)', h:xgH, a:xgA, dec:2},
-    {label:'שליטה בכדור %', h:possH, a:possA},
-    {label:'בעיטות', h:shH, a:shA},
-    {label:'בעיטות למסגרת', h:sotH, a:sotA},
-    {label:'בעיטות מחוץ', h:stNum(hBag,5), a:stNum(aBag,5)},
-    {label:'קרנות', h:Math.max(cornersH,stNum(hBag,25)), a:Math.max(cornersA,stNum(aBag,25))},
-    {label:'עבירות', h:stNum(hBag,42), a:stNum(aBag,42)},
-    {label:'נבדלים', h:stNum(hBag,9), a:stNum(aBag,9)},
-    (passH!=null||passA!=null)?{label:'דיוק מסירות %', h:passH||0, a:passA||0}:null,
-    {label:'הצלות', h:stNum(hBag,23), a:stNum(aBag,23)},
-    {label:'כרטיסים צהובים', h:cards('h',/צהוב|Yellow/i), a:cards('a',/צהוב|Yellow/i)}
-  ];
-  return rows.filter(Boolean);
+  const model=matchStatModel(g, game, teamStatModelArgs(hBag,aBag,shots,cards));
+  return model?model.rows.map(r=>({label:r.label,h:r.h,a:r.a,dec:r.dec})):[];
 }
 function collectPreStatRows(g, tableRows){
   const rows=tableRows||[];
@@ -9755,8 +9805,10 @@ function ov2KeysHtml(g, game){
   const h=ov2KeyCardHtml(g, game, 'home'), a=ov2KeyCardHtml(g, game, 'away');
   /* v168b: 365 sends no topPerformers for some competitions (e.g. Israeli State Cup) -> filled async from 365 season leaders */
   if(!h && !a) return '<div class="ov2-keys-slot" data-ov2-keys="'+g.id+'" hidden></div>';
-  const lg=g.competition||game.competitionDisplayName||'';
-  const season=ov2SeasonLabel(g.startTime||game.startTime);
+  const picks=[ov2PickKey(g, game, 'home'),ov2PickKey(g, game, 'away')].filter(Boolean);
+  const inMatch=picks.length>0&&picks.every(k=>k.goals==null&&k.assists==null&&k.matchStats&&k.matchStats.length);
+  const lg=inMatch?'במשחק הזה':(g.competition||game.competitionDisplayName||'');
+  const season=inMatch?'':ov2SeasonLabel(g.startTime||game.startTime);
   return '<section class="ov2-card ov2-keys"><div class="ov2-hd"><h3><span class="ov2-hi">'+ov2Ico('users')+'</span>שחקני מפתח</h3>'+
     '<span class="ov2-hd-side">'+esc([lg,season].filter(Boolean).join(' · '))+'</span></div>'+
     '<div class="ov2-kp-grid'+(h&&a?'':' single')+'">'+h+a+'</div></section>';
@@ -10007,6 +10059,8 @@ function muTeamForms(name){
   out.add(n);
   if(/תל אביב/.test(n)) out.add(n.replace(/תל אביב/g,'ת"א'));
   if(/פתח תקווה/.test(n)) out.add(n.replace(/פתח תקווה/g,'פתח תקוה'));
+  if(/פתח תקוה/.test(n)) out.add(n.replace(/פתח תקוה/g,'פתח תקווה'));
+  if(/פתח תקוו?ה/.test(n)) out.add(n.replace(/פתח תקוו?ה/g,'פ"ת'));
   if(/באר שבע/.test(n)){ out.add(n.replace(/באר שבע/g,'ב"ש')); out.add(n.replace(/באר שבע/g,'באר-שבע')); }
   return out;
 }
@@ -10015,7 +10069,8 @@ function muHas(text, forms){
     let i=text.indexOf(f);
     while(i>=0){
       const before=i>0?text[i-1]:' ', after=text[i+f.length]||' ';
-      if(!/[\u0590-\u05FF]/.test(before) && !/[\u0590-\u05FF]/.test(after)) return true;
+      const pre=(text.slice(Math.max(0,i-4),i).match(/(?:^|[^\u0590-\u05FF])([ובלהמשכ]{1,2})$/)||[])[1];
+      if((!/[\u0590-\u05FF]/.test(before) || (pre&&f.length>=4)) && !/[\u0590-\u05FF]/.test(after)) return true;
       i=text.indexOf(f,i+1);
     }
   }
@@ -10038,7 +10093,8 @@ function muContext(g, game){
   }
   const kick=g.startTime?new Date(g.startTime).getTime():NaN;
   const sportId=(game&&game.sportId)||g.sportId||1;
-  return {H:muTeamForms(hn),A:muTeamForms(an),derby:derby.map(muNorm),kick,sportId};
+  const known=/דרבי|קלאסיק/.test(homeDerby({home:{name:hn},away:{name:an}}));
+  return {H:muTeamForms(hn),A:muTeamForms(an),derby:derby.map(muNorm),isDerby:!!(derby.length||known),kick,sportId};
 }
 function muRelevant(it, ctx){
   const title=muNorm(it.title), desc=muNorm(it.desc||'');
@@ -10051,7 +10107,7 @@ function muRelevant(it, ctx){
   const derbyAny=/דרבי/.test(all);
   if(hA && aA) return 3;
   if(derbyNamed) return 3;
-  if(derbyAny && (hA||aA)) return 2;
+  if(derbyAny && ctx.isDerby && (hT||aT)) return 2;
   /* bare «הדרבי» (e.g. Sport5: «340 שוטרים ו-500 מאבטחים ילוו את הדרבי»): only on a same-city derby,
      and only if no other derby/city/foreign club is named */
   if(derbyAny && ctx.derby.length && !MU_OTHER_DERBY.test(all)) return 2;
@@ -10278,7 +10334,7 @@ function muCardHtml(items){
   const chev='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.5 10 12.5 15 7.5"/></svg>';
   const hasMore=items.length>1;
   const hdInner='<h3><span class="ov2-hi">'+ico+'</span>עדכונים מהשטח</h3>'+
-    '<span class="ov2-hd-side ov2-upd-count"><i class="ov2-upd-live"></i><span>'+items.length+' עדכונים</span>'+
+    '<span class="ov2-hd-side ov2-upd-count"><i class="ov2-upd-live"></i><span>'+(items.length===1?'עדכון 1':items.length+' עדכונים')+'</span>'+
     (hasMore?'<span class="ov2-upd-chev" aria-hidden="true">'+chev+'</span>':'')+'</span>';
   const hd=hasMore
     ?'<button type="button" class="ov2-hd ov2-upd-hd" data-ov2-upd-toggle aria-expanded="false">'+hdInner+'</button>'
