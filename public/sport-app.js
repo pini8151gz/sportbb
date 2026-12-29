@@ -11942,19 +11942,20 @@ const BKX=(function(){
     if(D.wrong) return '<div class="bkm-plain">'+backBtn+empty('המשחק לא נמצא','הקישור הזה לא מוביל למשחק כדורסל.')+'</div>';
     const M=mData(D), g=M.g, sc=scored(g);
     const tabs=mTabs(M); if(!tabs.some(t=>t[0]===mTab)) mTab='ov';
-    const team=(c,r,cls)=>{const rec=c.record&&c.record.wins!=null?c.record.wins+' נצ׳ · '+(c.record.loses||0)+' הפ׳':r&&r.gamePlayed?r.gamesWon+' נצ׳ · '+r.gamesLost+' הפ׳':'';
-      return '<div class="bkx-bt '+cls+'">'+logo(c.id,76)+'<span><bdi>'+e(c.name)+'</bdi></span>'+(rec?'<small>'+rec+'</small>':'')+'</div>';};
+    const team=(c,cls)=>'<div class="bkh-team '+cls+'"><img src="'+teamLogo(c.id,120)+'" alt="" decoding="async"><span class="n'+(c.name.length>14?' long':'')+'"><bdi>'+e(c.name).replace(/\//g,'/<wbr>')+'</bdi></span></div>';
     const date=fLong.format(new Date(dayOf(g.startTime)+'T12:00:00Z'));
-    const comp=e(compName(g))+(stage(g)?'<i></i>'+e(stage(g)):'');
+    const lg=LG[g.competitionId], cn=(lg&&lg.short)||compName(g), sg=stage(g);
+    const comp='<span>'+e(cn)+'</span>'+(sg?'<span class="bkh-dot"></span><span>'+e(sg)+'</span>':'');
+    const cc='bkh-comp'+((cn+sg).length>22?' long':'');
     return '<div class="bkm'+(live(g)?' is-live':'')+'">'+
       '<div class="bkm-top"><button type="button" class="bkm-btn" data-bkx="back" aria-label="חזרה">'+ICO.back+'</button><span class="bkm-tt">'+e(sn(M.h)+' – '+sn(M.a))+'</span><button type="button" class="bkm-btn lime" data-bkx="menu" aria-label="שיתוף" aria-haspopup="menu">'+MI.share+'</button>'+
       '<div class="bkm-menu" role="menu" hidden><button type="button" role="menuitem" data-bkx="share">'+MI.share+'שיתוף המשחק</button><button type="button" role="menuitem" data-bkx="save">'+MI.save+'שמירת תמונה</button><button type="button" role="menuitem" data-bkx="copy">'+MI.link+'העתקת קישור</button></div></div>'+
-      '<div class="bkx-mhead bkm-hero" data-bkx-g="'+g.id+'"><div class="bkm-bg"></div><div class="bkm-hin">'+
-      '<div class="bkm-comp"><span class="bkm-logo"><span>'+ICO.games+'</span><b>ספורט BB<small>כדורסל</small></b></span>'+(LG[g.competitionId]?'<a href="'+H+'/tables/'+g.competitionId+'" data-bkx="go">'+comp+'</a>':'<span class="c">'+comp+'</span>')+'</div>'+
-      '<div class="bkx-board">'+team(M.h,M.rh,'bkx-h')+'<div class="bkx-mid"><span class="bkm-st">'+(live(g)?'<span class="bkx-live"><i></i>'+e(status(g))+'</span>'+(clock(g)?' '+num(clock(g)):''):e(pre(g)?rel(dayOf(g.startTime)):status(g)))+'</span>'+
-      (sc?'<span class="bkx-big"><b class="bkx-hs">'+M.h.score+'</b><i>–</i><b class="bkx-as">'+M.a.score+'</b></span>':'<span class="bkx-big bkx-kick">'+num(hm(g.startTime))+'</span>')+
-      '<span class="bkm-date">'+e(date.replace(/^יום /,''))+(sc?' · '+hm(g.startTime):'')+'</span></div>'+team(M.a,M.ra,'bkx-a')+'</div>'+
-      (g.venue&&g.venue.name?'<div class="bkm-venue">'+MI.pin+'<bdi>'+e(g.venue.name)+'</bdi></div>':'')+'</div></div>'+
+      '<div class="bkx-mhead bkm-hero bkh" data-bkx-g="'+g.id+'">'+
+      '<div class="bkh-top"><img class="bkh-brand" src="/share/bkx-logo.png?v=1" alt="ספורט BB" width="70" height="52" decoding="async">'+(lg?'<a class="'+cc+'" href="'+H+'/tables/'+g.competitionId+'" data-bkx="go">'+comp+'</a>':'<div class="'+cc+'">'+comp+'</div>')+'<div></div></div>'+
+      '<div class="bkh-main">'+team(M.h,'bkx-h')+'<div class="bkh-mid"><div class="bkh-day'+(live(g)?' live':done(g)?' done':'')+'">'+(live(g)?e(status(g))+(clock(g)?' '+num(clock(g)):''):e(pre(g)?rel(dayOf(g.startTime)):status(g)))+'</div>'+
+      (sc?'<div class="bkh-score"><span class="bkx-hs">'+M.h.score+'</span><i>-</i><span class="bkx-as">'+M.a.score+'</span></div>':'<div class="bkh-time">'+num(hm(g.startTime))+'</div>')+
+      '<div class="bkh-date">'+e(date.replace(/^יום /,''))+(sc?' · '+hm(g.startTime):'')+'</div></div>'+team(M.a,'bkx-a')+'</div>'+
+      (g.venue&&g.venue.name?'<div class="bkh-venue"><span class="bkh-pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg></span><bdi>'+e(g.venue.name)+'</bdi></div>':'')+'</div>'+
       (tabs.length>1?'<div class="bkm-tabs" role="tablist">'+tabs.map(t=>'<button type="button" role="tab" aria-selected="'+(t[0]===mTab)+'" class="'+(t[0]===mTab?'on':'')+'" data-bkx="mtab" data-v="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>':'')+
       '<div class="bkm-body">'+tabs.map(t=>'<div class="bkm-pane" data-pane="'+t[0]+'"'+(t[0]===mTab?'':' hidden')+'>'+t[2]+'</div>').join('')+
       '<div class="bkm-foot"><b>sportbblive.com</b><span>נתונים: 365Scores</span></div></div></div>';
