@@ -1940,26 +1940,65 @@ function sbbTableGroups(rows,info,cid,hi){
   if(hi&&hi.size){ const hot=gr=>gr.rows.some(r=>hi.has(String(r.id)))?0:1; out.sort((a,b)=>hot(a)-hot(b)); }
   return out;
 }
-/* only competitions that have a table; Israeli and major leagues first */
-const SBB_TABLE_GROUPS=[
-  ['ישראל',[42,43,8248,546,53]],
-  ['ליגות בכירות',[7,11,17,25,35]],
-  ['מפעלים אירופיים',[572,573,7685]],
-  ['עוד ליגות באירופה',[57,73,78,98,61,1,26,18]],
-  ['נבחרות',[7016,6071,5421]]
-];
+/* v193: a competition is listed when 365 reports it has a table (hasStandings).
+   The stored lists below only order and group; an unknown flag falls back to its shape, then to the last known answer. */
+const SBB_TABLES_KEY='sbb_tables_have';
+const SBB_MAJOR=new Set([7,11,17,25,35]);
+const SBB_ORDER=[42,43,8248,546,53,7,11,17,25,35];
+const sbbTables=(function(){
+  const no=[6285,332,596,472,10,9,8,15,13,23,20,32,28,40,37,570,49]; /* last known state, used only until 365 answers */
+  const m={}; const nat=new Set([7016,6071,5421,570]);
+  Object.keys(LEAGUES).forEach(id=>{ m[id]=no.includes(Number(id))?0:1; });
+  try{ const c=JSON.parse(localStorage.getItem(SBB_TABLES_KEY)||'null'); if(c&&c.m){ Object.assign(m,c.m); (c.nat||[]).forEach(i=>nat.add(Number(i))); } }catch(e){}
+  return {m,nat,at:0,job:null};
+})();
+function sbbHasTable(id){
+  id=Number(id); if(id in sbbTables.m) return !!sbbTables.m[id];
+  const n=(LEAGUES[id]||{}).name||'';
+  return !/סופר קאפ|מגן הקהילה|אלוף האלופים|ידידות/.test(n);
+}
+function sbbSaveTables(){ try{ localStorage.setItem(SBB_TABLES_KEY,JSON.stringify({m:sbbTables.m,nat:[...sbbTables.nat]})); }catch(e){} }
+function sbbRepaintPick(){
+  document.querySelectorAll('.lp-menu[data-cid]').forEach(m=>{ const h=sbbPickItems(Number(m.dataset.cid)); if(m._h!==h){ m._h=h; m.innerHTML=h; } });
+}
+function sbbMarkTable(id,has){ if(!LEAGUES[id]||!!sbbTables.m[id]===has&&id in sbbTables.m) return; sbbTables.m[id]=has?1:0; sbbSaveTables(); }
+function sbbCheckTables(){
+  if(sbbTables.job||Date.now()-sbbTables.at<30*60*1000) return sbbTables.job;
+  sbbTables.job=Promise.all(chunkIds(Object.keys(LEAGUES),50).map(ch=>fetchJson(API_BASE+'/competitions/?'+COMMON+'&competitions='+ch.join(','),30*60*1000).catch(()=>null))).then(res=>{
+    let any=false;
+    res.forEach(d=>((d&&d.competitions)||[]).forEach(c=>{
+      if(!c||!LEAGUES[c.id]||typeof c.hasStandings!=='boolean') return;
+      any=true; sbbTables.m[c.id]=c.hasStandings?1:0;
+      if(c.competitorsType===2) sbbTables.nat.add(Number(c.id));
+    }));
+    if(any){ sbbTables.at=Date.now(); sbbSaveTables(); sbbRepaintPick(); }
+  }).catch(()=>{}).finally(()=>{ sbbTables.job=null; });
+  return sbbTables.job;
+}
+function sbbPickGroups(){
+  const G={'ישראל':[],'ליגות בכירות':[],'מפעלים אירופיים':[],'עוד ליגות באירופה':[],'נבחרות':[],'מפעלים נוספים':[]};
+  const pos=id=>{ const i=SBB_ORDER.indexOf(id); return i<0?99:i; };
+  Object.keys(LEAGUES).map(Number).filter(sbbHasTable).sort((a,b)=>pos(a)-pos(b)||(LEAGUES[b].rank||0)-(LEAGUES[a].rank||0)).forEach(id=>{
+    const g=LEAGUES[id].group;
+    G[g==='il'?'ישראל':sbbTables.nat.has(id)?'נבחרות':SBB_MAJOR.has(id)?'ליגות בכירות':g==='eu'?'מפעלים אירופיים':g?'עוד ליגות באירופה':'מפעלים נוספים'].push(id);
+  });
+  return Object.entries(G).filter(x=>x[1].length);
+}
+function sbbPickMark(id){
+  const flag=(LEAGUES[id]&&LEAGUES[id].flag)||'';
+  return '<span class="lg-mark">'+leagueLogoImg(id)+(flag?'<span class="lg-flag">'+flag+'</span>':'')+'</span>';
+}
+function sbbPickItems(cid){
+  return sbbPickGroups().map(([t,ids])=>'<div class="lp-group" role="group" aria-label="'+t+'"><div class="lp-group-t" aria-hidden="true">'+t+'</div>'+
+    ids.map(id=>'<button type="button" class="lp-item'+(id===Number(cid)?' on':'')+'" data-league="'+id+'" role="option" aria-selected="'+(id===Number(cid))+'">'+sbbPickMark(id)+'<span>'+esc(LEAGUES[id].name)+'</span></button>').join('')+'</div>').join('');
+}
 function sbbLeaguePickHtml(cid,sub){
   const cur=LEAGUES[cid]||{name:'בחירת ליגה'};
-  const mark=id=>{
-    const flag=(LEAGUES[id]&&LEAGUES[id].flag)||'';
-    return '<span class="lg-mark">'+leagueLogoImg(id)+(flag?'<span class="lg-flag">'+flag+'</span>':'')+'</span>';
-  };
+  const mark=sbbPickMark;
   return '<div class="league-pick">'+
     '<button type="button" class="lp-btn" aria-expanded="false" aria-haspopup="listbox">'+
       (LEAGUES[cid]?mark(cid):'')+'<span class="lp-cur"><b>'+esc(cur.name)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</span><i class="lp-chev" aria-hidden="true"></i></button>'+
-    '<div class="lp-menu" role="listbox" aria-label="בחירת ליגה" hidden>'+
-      SBB_TABLE_GROUPS.map(([t,ids])=>'<div class="lp-group" role="group" aria-label="'+t+'"><div class="lp-group-t" aria-hidden="true">'+t+'</div>'+
-        ids.filter(id=>LEAGUES[id]).map(id=>'<button type="button" class="lp-item'+(id===Number(cid)?' on':'')+'" data-league="'+id+'" role="option" aria-selected="'+(id===Number(cid))+'">'+mark(id)+'<span>'+esc(LEAGUES[id].name)+'</span></button>').join('')+'</div>').join('')+
+    '<div class="lp-menu" role="listbox" aria-label="בחירת ליגה" data-cid="'+esc(String(cid))+'" hidden>'+sbbPickItems(cid)+
     '</div></div>';
 }
 function standingsBoardHtml(rows,opts){
@@ -5625,11 +5664,14 @@ function resultsCardHtml(g, withLeague){
     ?'<span class="rc-prog-track"><span class="rc-prog-fill" style="width:'+liveProgressPct(g)+'%"></span></span>'
     :'';
 
+  const lgHtml=withLeague===true&&g.competition?'<span class="rc-lg'+(started?'':' side')+'">'+hxLeagueMark(g)+'<span>'+esc(g.competition)+'</span></span>':'';
   return '<button type="button" class="rc-card match-open'+(isLive?' is-live':'')+(isDone?' is-done':'')+'" data-gid="'+g.id+'" aria-label="'+label+'">'+
-    (withLeague===true&&g.competition?'<span class="rc-lg">'+hxLeagueMark(g)+'<span>'+esc(g.competition)+'</span></span>':'')+
+(started?lgHtml:'')+
     '<span class="rc-main">'+
       '<span class="rc-status">'+statusInner+'</span>'+
       teamsHtml+
+      /* before kickoff the left side is free, so the league sits there at no extra height */
+      (started?'':lgHtml)+
       leftHtml+
     '</span>'+
     oddsHtml+
@@ -8473,8 +8515,10 @@ async function loadStats(selectedId){
   if(sc) sc.innerHTML='';
   box.innerHTML=sbbStatsShell(selectedId,kickLoader());
   let rows=null;
+  sbbCheckTables();
   try{ rows=await fetchStandings(selectedId,false); }catch(e){ sbbTableFailed.add(selectedId); }
   if(gen!==sbbStatsGen) return;
+  if(!sbbTableFailed.has(selectedId)) sbbMarkTable(selectedId,!!(rows&&rows.length));
   if(!rows||!rows.length){
     sbbStatsFailed=sbbTableFailed.has(selectedId);
     box.innerHTML=sbbStatsShell(selectedId, sbbStatsFailed?sbbErrHtml('לא הצלחנו לטעון את הטבלה','stats',selectedId):'<div class="glass state-msg">אין טבלה למפעל הזה</div>');
@@ -8793,6 +8837,9 @@ function clubLeagueId(c){
   }
   return (c&&c.mainCompetitionId)||null;
 }
+/* v193: last confirmed club per player (-1 = confirmed clubless); survives failed lookups */
+const ABROAD_CLUBS_KEY='sportbb_abroad_clubs';
+var abroadKnownClubs=(function(){ let o={113402:141,10062:-1}; try{ Object.assign(o,JSON.parse(localStorage.getItem(ABROAD_CLUBS_KEY)||'{}')||{}); }catch(e){} return o; })();
 /* v193: v2 drops cached pairings that came from the static seed list */
 const ABROAD_CACHE_KEY='sportbb_abroad_cache_v2';
 (function paintAbroadCache(){
@@ -8823,15 +8870,20 @@ async function loadIsraelisAbroad(){
     const sq=await fetchJson(API_BASE+'/squads/?'+COMMON+'&competitors='+IL_NT, 30*60*1000);
     sbbAbroadFailed=!sq;
     let athletes=((sq&&sq.squads&&sq.squads[0])||{}).athletes||[];
-    /* v193: pairings come only from live 365 data. Seed players outside the current squad get their current club;
-       if it cannot be confirmed the player is left out. */
+    /* v193: seed players outside the current squad get their live 365 club. If the lookup fails or omits a player,
+       the last known club is used; only players confirmed to have no club are skipped. */
     const have=new Set(athletes.map(a=>a.id));
     const extra=[];
     ABROAD_SEED.concat(ABROAD_EXTRA).forEach(p=>{ if(p&&p.id&&!have.has(p.id)){ extra.push(p); have.add(p.id); } });
     if(extra.length){
       const ad=await fetchJson(API_BASE+'/athletes/?'+COMMON+'&athletes='+extra.map(p=>p.id).join(','), 30*60*1000).catch(()=>null);
-      const cur=new Map(((ad&&ad.athletes)||[]).filter(Boolean).map(a=>[String(a.id),a]));
-      athletes=athletes.concat(extra.map(p=>{ const a=cur.get(String(p.id)); return a&&a.clubId>0?{id:p.id,name:p.name,shortName:p.shortName,clubId:a.clubId,position:a.position}:null; }).filter(Boolean));
+      const cur=new Map(((ad&&Array.isArray(ad.athletes)&&ad.athletes)||[]).filter(Boolean).map(a=>[String(a.id),a]));
+      cur.forEach(a=>{ const c=Number(a.clubId); if(c>0) abroadKnownClubs[a.id]=c; else if(c===-1) abroadKnownClubs[a.id]=-1; });
+      if(cur.size) try{ localStorage.setItem(ABROAD_CLUBS_KEY,JSON.stringify(abroadKnownClubs)); }catch(e){}
+      athletes=athletes.concat(extra.map(p=>{
+        const a=cur.get(String(p.id)), c=Number(abroadKnownClubs[p.id]||p.clubId);
+        return c>0?Object.assign({},p,{clubId:c,position:(a&&a.position)||p.position}):null;
+      }).filter(Boolean));
     }
     if(!athletes.length) sbbAbroadFailed=true;
     const clubIds=[...new Set(athletes.map(a=>a.clubId).filter(id=>id&&id>0&&id!==IL_NT))];
@@ -8940,6 +8992,8 @@ function abxChrome(){
     h.className='abx-title';
     h.innerHTML='<i class="abx-line" aria-hidden="true"></i>'+sl+'<span>'+esc(h.textContent.trim())+'</span>'+sl+'<i class="abx-line l" aria-hidden="true"></i>';
   }
+  const b=document.getElementById('abroad-all');
+  if(b) b.innerHTML='<span>'+esc(b.textContent.trim())+'</span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4M10.5 5.5 4 12l6.5 6.5"/></svg>';
 }
 function abxDay(g){
   if(!g.startTime) return '';
@@ -8962,71 +9016,112 @@ function abxCardHtml(rec){
     const attrs=x=>'data-aid="'+esc(String(x.id))+'" data-aname="'+esc(x.name)+'"';
     const crest=abxCrest(t.id,'abx-crest',72);
     const fig=p
-      ? '<button type="button" class="abx-fig '+k+' player-open" '+attrs(p)+' tabindex="-1" aria-hidden="true">'+abxCrest(t.id,'abx-bigcrest',128)+'<img class="abx-ph" data-abx-ph="'+esc(String(p.id))+'" alt=""></button>'
-      : '<span class="abx-fig '+k+' solo" aria-hidden="true">'+abxCrest(t.id,'abx-bigcrest',128)+'</span>';
+      ? '<button type="button" class="abx-fig '+k+' player-open" '+attrs(p)+' tabindex="-1" aria-hidden="true"><img class="abx-ph" data-abx-ph="'+esc(String(p.id))+'" alt=""></button>'
+      : '';
     const more=ps.length>1?'<span class="abx-more '+k+'">'+ps.slice(1).map(x=>'<button type="button" class="player-open" '+attrs(x)+'>'+esc(x.short||x.name)+'</button>').join('')+'</span>':'';
     const bar=p
       ? '<button type="button" class="abx-half '+k+' player-open" '+attrs(p)+'>'+crest+'<span class="abx-txt"><b>'+esc(p.name)+'</b><small>'+tname+'</small></span></button>'
       : '<button type="button" class="abx-half '+k+' solo match-open" data-gid="'+g.id+'" tabindex="-1">'+crest+'<span class="abx-txt"><b>'+tname+'</b></span></button>';
-    return {fig,bar,more};
+    return {fig,bar,more,has:p?1:0};
   };
   const H=side('home'), A=side('away');
   const tv=tvsOf(g).length?'<span class="abx-tv">'+tvHtml(g)+'</span>':'';
   let mid='';
+  const day=g.started?'':stopped?(g.statusText||'מושהה'):abxDay(g);
+  const lg=g.competition?esc(String(g.competition)):'';
   if(g.started){
     const st=g.isLive?'<span class="abx-st live" data-live-clk="'+g.id+'" data-clk-pre="● ">● '+esc(liveClock(g)||'חי')+'</span>'
       :'<span class="abx-st">'+esc(stopped?(g.statusText||'מושהה'):g.isDone?'סיום':(g.statusText||''))+'</span>';
-    mid=st+'<span class="abx-score" dir="ltr">'+liveScoreText(g)+'</span>'+(g.isLive?tv:'');
+    mid=(lg?'<span class="abx-meta"><span>'+lg+'</span></span>':'')+st+'<span class="abx-score" dir="ltr">'+liveScoreText(g)+'</span>'+(g.isLive?tv:'');
   }else{
-    mid='<span class="abx-day">'+esc(stopped?(g.statusText||'מושהה'):abxDay(g))+'</span><span class="abx-time" dir="ltr">'+esc(kickoffOf(g)||g.statusText||'')+'</span>'+tv;
+    const meta=[lg,esc(day)].filter(Boolean).map(x=>'<span>'+x+'</span>').join('<i>·</i>');
+    mid=(meta?'<span class="abx-meta">'+meta+'</span>':'')+'<span class="abx-time" dir="ltr">'+esc(kickoffOf(g)||g.statusText||'')+'</span>'+tv;
   }
   const label=esc((g.home.name||'')+' נגד '+(g.away.name||''));
   const o=g.odds, n=v=>v==null?'–':esc(String(v));
   const odds=(o&&!g.started)?'<button type="button" class="abx-odds match-open" data-gid="'+g.id+'" dir="ltr" tabindex="-1" aria-hidden="true">'+
     [['2',o.away],['X',o.draw],['1',o.home]].map(x=>'<span><b>'+x[0]+'</b><em>'+n(x[1])+'</em></span>').join('')+'</button>':'';
   const d=(k,v)=>v?' data-'+k+'="'+esc(String(v))+'"':'';
-  return '<article class="ab-home-row abx-card'+(g.isLive?' is-live':'')+(g.isDone?' is-done':'')+'" data-abx="'+g.id+'"'+d('hid',g.home.id)+d('aid',g.away.id)+d('hc',g.home.color)+d('hc2',g.home.color2)+d('ac',g.away.color)+d('ac2',g.away.color2)+'>'+
-    '<div class="abx-stage">'+
+  return '<article class="ab-home-row abx-card'+(g.isLive?' is-live':'')+(g.isDone?' is-done':'')+'" data-abx="'+g.id+'"'+d('pref',!H.has&&A.has?'a':'')+d('hid',g.home.id)+d('aid',g.away.id)+d('hc',g.home.color)+d('hc2',g.home.color2)+d('ac',g.away.color)+d('ac2',g.away.color2)+'>'+
+    '<div class="abx-stage'+(H.has&&A.has?' duo':' one')+'">'+
       '<button type="button" class="abx-hit match-open" data-gid="'+g.id+'" aria-label="'+label+'"></button>'+
       '<i class="abx-smoke home" aria-hidden="true"></i><i class="abx-smoke away" aria-hidden="true"></i>'+
-      (g.competition?'<span class="abx-comp">'+esc(g.competition)+'</span>':'')+
       H.fig+A.fig+
       '<span class="abx-mid">'+mid+'</span>'+H.more+A.more+
     '</div>'+
-    '<div class="abx-bar">'+H.bar+A.bar+'</div>'+odds+
+    '<div class="abx-bar">'+H.bar+'<span class="abx-gap" aria-hidden="true"><span class="abx-sl"><i></i><i></i></span></span>'+A.bar+'</div>'+odds+
   '</article>';
 }
-/* only this player's own 365 photo, without the generic placeholder; null -> crest fallback */
+/* only this player's own 365 photo, without the generic placeholder; null -> no figure */
 function abxPhoto(id){
   abxPhotos=abxPhotos||new Map();
   if(abxPhotos.has(id)) return abxPhotos.get(id);
-  const base='https://imagescache.365scores.com/image/upload/';
-  const job=new Promise(res=>{
-    const im=new Image(); im.crossOrigin='anonymous';
-    const plain=()=>{ const b=new Image(); b.onload=()=>res(b.naturalWidth>20?{src:b.src,cut:false}:null); b.onerror=()=>res(null); b.src=base+'f_png,w_280,h_280,c_limit/Athletes/'+id; };
-    im.onerror=plain;
-    im.onload=()=>{
-      if(im.naturalWidth<=20) return res(null);
-      let u=null; try{ u=ov2Cutout(im); }catch(e){}
-      res(u?{src:u,cut:true}:{src:im.src,cut:false});
-    };
-    im.src=base+'f_png,w_280,h_280,c_limit/Athletes/'+id+'';
-  });
+  const url='https://imagescache.365scores.com/image/upload/f_png,w_320,h_320,c_limit/Athletes/'+id;
+  const load=(u,cors)=>new Promise(res=>{ const im=new Image(); if(cors) im.crossOrigin='anonymous'; im.onload=()=>res(im.naturalWidth>20?im:null); im.onerror=()=>res(null); im.src=u; });
+  const job=(async()=>{
+    const im=await load(url,true);
+    if(!im){ const b=await load(url,false); return b?{src:url,cut:false}:null; }
+    let u=null; try{ u=ov2Cutout(im); }catch(e){}
+    if(!u) return {src:im.src,cut:false};
+    try{
+      /* trim empty margins so every player sits the same way on the bar */
+      const c=await load(u,false), w=c.naturalWidth, h=c.naturalHeight, cv=document.createElement('canvas');
+      cv.width=w; cv.height=h; const x=cv.getContext('2d',{willReadFrequently:true}); x.drawImage(c,0,0);
+      const d=x.getImageData(0,0,w,h).data, on=(i,j)=>d[(j*w+i)*4+3]>60;
+      const rowOn=j=>{ for(let i=0;i<w;i+=2) if(on(i,j)) return true; return false; };
+      const colOn=i=>{ for(let j=0;j<h;j+=2) if(on(i,j)) return true; return false; };
+      let t=0,b=h-1,l=0,r=w-1; while(t<b&&!rowOn(t)) t++; while(b>t&&!rowOn(b)) b--; while(l<r&&!colOn(l)) l++; while(r>l&&!colOn(r)) r--;
+      const cw=r-l+1, ch=b-t+1, o=document.createElement('canvas'); o.width=cw; o.height=ch;
+      o.getContext('2d').drawImage(c,l,t,cw,ch,0,0,cw,ch);
+      return {src:o.toDataURL('image/png'),cut:true,ar:cw/ch};
+    }catch(e){ return {src:u,cut:true,ar:im.naturalWidth/im.naturalHeight}; }
+  })();
   abxPhotos.set(id,job);
   return job;
 }
+function abxHsl(c){
+  const [r,g,b]=c.map(v=>v/255), mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn, l=(mx+mn)/2;
+  if(!d) return [0,0,l];
+  let h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4; h=(h*60+360)%360;
+  return [h,d/(1-Math.abs(2*l-1)),l];
+}
+function abxRgb(h,s,l){ const a=s*Math.min(l,1-l), f=n=>{ const k=(n+h/30)%12; return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))); }; return [f(0),f(8),f(4)].join(','); }
+function abxFar(a,b){ const d=Math.abs(a-b)%360; return Math.min(d,360-d)>=55; }
+/* vivid, clearly different hues for the two sides. Second choice is the other team's secondary colour or its opponent keeping its own. */
+function abxColors(H,A,awayFirst){
+  const hue=c=>{ c=typeof c==='string'?hxHex(c):c; if(!c||hxSat(c)<0.25||Math.max(...c)<45) return null; return abxHsl(c)[0]; };
+  const cands=t=>[t.c1,t.logo,t.c2].map(hue).filter(h=>h!=null);
+  const hc=cands(H), ac=cands(A);
+  let [p,q]=awayFirst?[ac,hc]:[hc,ac];
+  let ph=p.length?p[0]:null, qh=q.length?q[0]:null;
+  const alt=h=>abxFar(h,212)?(h>20&&h<90?255:212):356;
+  if(ph==null&&qh==null){ ph=212; qh=356; }
+  else if(ph==null) ph=alt(qh);
+  else if(qh==null||!abxFar(ph,qh)){ const k=q.find(h=>abxFar(ph,h)); qh=k!=null?k:alt(ph); }
+  return awayFirst?[qh,ph]:[ph,qh];
+}
+function abxPaintSide(c,k,h){
+  const warm=h>35&&h<75;
+  c.style.setProperty('--'+k+'c',abxRgb(h,.95,.5));
+  c.style.setProperty('--'+k+'h',abxRgb(h,1,.74));
+  c.style.setProperty('--'+k+'p',abxRgb(h,.5,warm?.15:.19));
+}
 function abxHydrate(box, games){
   box.querySelectorAll('.abx-card').forEach(c=>{
-    [['--hc','hid','hc','hc2'],['--ac','aid','ac','ac2']].forEach(([v,i,a,b])=>{
-      const set=col=>{ if(col) c.style.setProperty(v,col.join(',')); };
-      const own=hxFrom365(c.dataset[a],null);
-      if(own) set(own); else Promise.resolve(hxLogoColor(c.dataset[i])).then(col=>set(col||hxFrom365(c.dataset[b],null))).catch(()=>{});
-    });
+    const D=c.dataset, H={c1:D.hc,c2:D.hc2}, A={c1:D.ac,c2:D.ac2}, af=D.pref==='a';
+    const paint=()=>{ const [h,a]=abxColors(H,A,af); abxPaintSide(c,'h',h); abxPaintSide(c,'a',a); };
+    /* sides whose main colour is grey need the crest colour; otherwise paint at once */
+    if(hxFrom365(H.c1)&&hxFrom365(A.c1)) paint();
+    Promise.all([hxLogoColor(D.hid),hxLogoColor(D.aid)]).then(([h,a])=>{ H.logo=h; A.logo=a; paint(); }).catch(paint);
   });
   box.querySelectorAll('[data-abx-ph]').forEach(img=>{
     abxPhoto(img.dataset.abxPh).then(r=>{
       if(!r){ img.remove(); return; }
-      img.src=r.src; img.classList.add(r.cut?'cut':'soft'); img.parentNode.classList.add('has-ph');
+      img.classList.add(r.cut?'cut':'soft');
+      if(r.cut){
+        img.style.setProperty('--ar',r.ar.toFixed(3));
+      }
+      img.src=r.src; img.parentNode.classList.add('has-ph');
     });
   });
   /* stored per game id: the game object may be replaced while the request is in flight */
@@ -10158,7 +10253,7 @@ document.addEventListener('click', e=>{
   const go=()=>{
     const el=document.getElementById('cup-sec-draw');
     if(el && sheet){
-      sheet.scrollTo({top:Math.max(0, el.offsetTop-(sheet.querySelector('.mtop')?124:68)), behavior:'smooth'});
+      sheet.scrollTo({top:Math.max(0, el.offsetTop-(sheet.querySelector('.mtop')?114:68)), behavior:'smooth'});
       return;
     }
     if(++tries<40) setTimeout(go, 120);
