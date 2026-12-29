@@ -251,7 +251,7 @@ function xRenderUnits(groups){
       const open=xOpenRuns.has(key);
       const hiddenCount=run.slice(1).reduce((a,g)=>a+g.items.length,0);
       units.push(xCardHtml(run[0]));
-      units.push('<button type="button" class="x-run-toggle" data-xrun="'+esc(key)+'" aria-expanded="'+(open?'true':'false')+'"><img class="x-av sm" src="'+esc(run[0].lead.avatar)+'" alt="" width="20" height="20" decoding="async" loading="lazy"><span>'+(open?'הסתרת ':'עוד ')+hiddenCount+' עדכונים מ'+esc(run[0].lead.name||run[0].handle)+'</span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>');
+      units.push('<button type="button" class="x-run-toggle" data-xrun="'+esc(key)+'" aria-expanded="'+(open?'true':'false')+'"><img class="x-av sm" src="'+esc(run[0].lead.avatar)+'" alt="" width="20" height="20" decoding="async" loading="lazy"><span>'+(open?'הסתרת ':'עוד ')+hiddenCount+' עדכונים מ־'+esc(run[0].lead.name||run[0].handle)+'</span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>');
       units.push('<div class="x-run" data-xrunbox="'+esc(key)+'"'+(open?'':' hidden')+'>'+run.slice(1).map(xCardHtml).join('')+'</div>');
     } else {
       run.forEach(g=>units.push(xCardHtml(g)));
