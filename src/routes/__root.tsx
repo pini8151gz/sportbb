@@ -21,7 +21,7 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", href: "/apple-touch.png?v=15" },
       { rel: "preconnect", href: "https://webws.365scores.com" },
       { rel: "preconnect", href: "https://imagescache.365scores.com" },
-      { rel: "preload", href: "/sport-app.js?v=188", as: "script" },
+      { rel: "preload", href: "/sport-app.js?v=189", as: "script" },
       { rel: "stylesheet", href: "/sport.css?v=136" },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -31,7 +31,7 @@ export const Route = createRootRoute({
         href: "https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;800&family=Rubik+Mono+One&display=swap",
       },
     ],
-    scripts: [{ src: "/sport-app.js?v=188", defer: true }],
+    scripts: [{ src: "/sport-app.js?v=189", defer: true }],
   }),
   component: () => (
     <html lang="he" dir="rtl" suppressHydrationWarning>
