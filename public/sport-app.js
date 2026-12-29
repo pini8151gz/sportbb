@@ -1845,7 +1845,7 @@ const HOME_W={
   compDefault:5,
   israelNt:300,        /* נבחרת ישראל משחקת — תמיד למעלה */
   ilClubEurope:120,    /* קבוצה ישראלית במפעל אירופי */
-  ilBigClub:50,        /* מכבי ת"א / מכבי חיפה / ב"ש / בית"ר / הפועל ת"א — לכל קבוצה */
+  ilBigClub:90,        /* v187: מכבי ת"א / מכבי חיפה / ב"ש / בית"ר / הפועל ת"א — לכל קבוצה (הוגדל מ-50 כדי שגדולה ישראלית תקדים משחק של ענקית אירופית) */
   ilClubAny:10,        /* כל קבוצה ישראלית אחרת */
   ilClassic:25,        /* שתי גדולות ישראליות זו מול זו */
   ilPlayer:35, ilPlayerMax:2, /* שחקן ישראלי בקבוצה (רשימת "ישראלים באירופה"), עד 2 */
@@ -1862,11 +1862,9 @@ const HOME_W={
   tv:8                 /* יש שידור בישראל */
 };
 const HOME_LAYOUT={
-  heroes:3,            /* כרטיסים גדולים */
-  more:4,              /* שורות קומפקטיות "עוד משחקים שכדאי לראות" */
-  moreMin:25,          /* ציון מינימלי לשורה קומפקטית */
-  firstWhistle:true,   /* המשחק הראשון של היום נכנס לרשימה אם יש מקום פנוי והוא לפני כל הכרטיסים */
-  firstWhistleMin:10
+  list:6,              /* v187: רשימה אחת מדורגת של עד 6 כרטיסים (במקום «משחק מרכזי» + 3 כרטיסים) */
+  listMin:3,           /* אם הסינון משאיר פחות מ-3, משלימים מהדירוג */
+  listFloor:110        /* ליגת משנה נכנסת רק מעל ציון זה (למשל כשישראלי משחק בה) */
 };
 const HOME_SKIP=new Set([6285]);        /* כמו קודם: אלוף האלופים לא בדף הבית */
 const HOME_HIDE_LIST=new Set([8248,37]);  /* ליגה א׳ / גביע צרפת חובבים: אף פעם לא ברשימה הקומפקטית (כמו קודם) */
@@ -1971,36 +1969,35 @@ function homeBadge(why){
   for(const k of order){ const w=why.find(x=>x.tag===k&&x.label); if(w) return w.label; }
   return '';
 }
-/* בחירה: עד 3 כרטיסים לפי ציון (חי לפני עתידי בתצוגה), ועוד עד 4 שורות לפי שעה. בלי כפילויות. */
-function pickSmartHome(games,now){
+/* v187 (בקשת פיני 29.12): בלי «משחק מרכזי». רשימה אחת של משחקי היום לפי ציון העניין לצופה הישראלי, מהגבוה לנמוך.
+   משחק חי מקבל תוספת ציון בלבד (HOME_W.live) ולא קופץ לראש הרשימה. משחק שהסתיים יורד (HOME_W.done). */
+function pickHomeRanked(games,now){
   now=now||Date.now();
   const L=HOME_LAYOUT, seen=new Set();
   const list=(games||[]).filter(g=>{
     if(!g||g.id==null||HOME_SKIP.has(Number(g.competitionId))) return false;
+    if(String(g.id).charAt(0)==='d'||/\(דמו\)/.test(String(g.competition||''))) return false;
     const k=String(g.id); if(seen.has(k)) return false; seen.add(k); return true;
   });
   const ranked=list.map(g=>({g,...homeScore(g,now)})).sort((x,y)=>
     (y.s-x.s)||(new Date(x.g.startTime||0)-new Date(y.g.startTime||0))||(String(x.g.id)<String(y.g.id)?-1:1));
-  const heroes=ranked.slice(0,L.heroes);
-  /* בתצוגה: חי קודם (אף פעם לא נדחק ע"י משחק עתידי), אחר כך לפי ציון */
-  heroes.sort((x,y)=>((+!!y.g.isLive)-(+!!x.g.isLive))||(y.s-x.s));
-  const used=new Set(heroes.map(x=>String(x.g.id)));
-  const pool=ranked.filter(x=>{
+  const eligible=ranked.filter(x=>{
     const c=Number(x.g.competitionId);
-    if(used.has(String(x.g.id))||x.g.isDone||HOME_HIDE_LIST.has(c)) return false;
-    return x.g.isLive||!HOME_LOWLY.has(c);
+    if(HOME_HIDE_LIST.has(c)&&!x.g.isLive) return false;   /* ליגה א׳ / גביע צרפת חובבים */
+    if(HOME_LOWLY.has(c)&&!x.g.isLive&&x.s<L.listFloor) return false; /* ליגות משנה, אלא אם מעניינות במיוחד (למשל ישראלי משחק) */
+    return true;
   });
-  let more=pool.filter(x=>x.s>=L.moreMin).slice(0,L.more);
-  if(L.firstWhistle){
-    const heroKick=Math.min(...heroes.filter(x=>!x.g.started).map(x=>new Date(x.g.startTime||0).getTime()).concat([Infinity]));
-    const first=ranked.filter(x=>!x.g.started&&!x.g.isDone&&x.g.startTime&&new Date(x.g.startTime).getTime()>now-5*6e4&&x.s>=L.firstWhistleMin&&!HOME_LOWLY.has(Number(x.g.competitionId)))
-      .sort((x,y)=>new Date(x.g.startTime)-new Date(y.g.startTime))[0];
-    if(first&&!used.has(String(first.g.id))&&!more.includes(first)&&new Date(first.g.startTime).getTime()<heroKick&&!heroes.some(x=>x.g.isLive)){
-      if(more.length<L.more){ first.firstWhistle=true; more.push(first); } /* רק ממלא מקום פנוי, לא דוחק משחק אחר */
+  const want=Math.min(L.list,ranked.length);
+  const shown=eligible.slice(0,L.list);
+  if(shown.length<want){ /* משלימים לפי הדירוג כדי שהרשימה לא תתקצר ביום דל */
+    for(const x of ranked){
+      if(shown.length>=want) break;
+      if(shown.includes(x)||(Number(x.g.competitionId)===8248&&!x.g.isLive)) continue;
+      shown.push(x);
     }
+    shown.sort((x,y)=>ranked.indexOf(x)-ranked.indexOf(y));
   }
-  more.sort((x,y)=>((+!!y.g.isLive)-(+!!x.g.isLive))||(new Date(x.g.startTime||0)-new Date(y.g.startTime||0)));
-  return {heroes,more,ranked};
+  return {shown,ranked};
 }
 let homeStyleDone=false;
 function homeSmartStyle(){
@@ -2212,22 +2209,24 @@ function homeTablePeek(games){
   .then(r=>{ homeTable.busy=false; if(r.some(Boolean)) applyHomeFilter(); })
   .catch(()=>{ homeTable.busy=false; });
 }
-function renderSmartHome(el,games){
-  homeSmartStyle();
-  const pick=pickSmartHome(games);
-  if(!pick.heroes.length){ renderStrip(el,[]); paintHomeMore(el,[]); return; }
-  el.innerHTML=pick.heroes.map(homeHeroHtml).join('');
+function renderRankedHome(el,games){
+  const pick=pickHomeRanked(games);
+  const more=document.getElementById('home-more'); if(more) more.remove();
+  if(!pick.shown.length){ renderStrip(el,[]); return; }
+  const picks=pick.shown.map(x=>x.g);
+  el.innerHTML=picks.map(hxCardHtml).join('');
   pinStripStart(el);
-  paintHomeMore(el,pick.more);
   try{ hxPaintColors(el); }catch(e){}
-  try{ hxHydrateHeroes(pick.heroes.map(x=>x.g)); }catch(e){}
+  try{ hxHydrateHeroes(picks); }catch(e){}
   setTimeout(()=>{ try{ homeTablePeek(games); }catch(e){} },0);
 }
 /* לבדיקה מהקונסול: sportbbHomeExplain() — למה כל משחק במקומו */
 window.sportbbHomeExplain=function(){
-  const p=pickSmartHome(lastTodayGames||[]);
-  return p.ranked.map(x=>({id:x.g.id,game:(x.g.home&&x.g.home.name)+' – '+(x.g.away&&x.g.away.name),score:x.s,
-    place:p.heroes.includes(x)?'כרטיס':p.more.includes(x)?'רשימה':'',why:x.why.map(w=>w.tag+(w.v>0?'+':'')+w.v).join(' ')}));
+  const p=pickHomeRanked(lastTodayGames||[]);
+  const pos=new Map(p.shown.map((x,i)=>[String(x.g.id),i+1]));
+  return p.ranked.map((x,i)=>({rank:i+1,id:x.g.id,game:(x.g.home&&x.g.home.name)+' – '+(x.g.away&&x.g.away.name),
+    comp:x.g.competition,time:kickoffOf(x.g),status:x.g.isLive?'live':(x.g.isDone?'done':''),score:x.s,
+    place:pos.has(String(x.g.id))?('#'+pos.get(String(x.g.id))):'',why:x.why.map(w=>w.tag+(w.v>0?'+':'')+w.v+(w.label?' ('+w.label+')':'')).join(' ')}));
 };
 /* ===== סוף v160 ===== */
 
@@ -2461,17 +2460,11 @@ hlvRestore(el);
     return;
   }
   hlvRestore(el);
-  const hlvG=homeFilter ? null : hlvPickLive(lastTodayGames||[]);
-  if(hlvG) hlvRender(el, hlvG); else hlvClearSlot();
+  /* v187 (בקשת פיני 29.12): «אל תבחר משחק מרכזי בדף הראשי» — כרטיס «משחק מרכזי» (hlv) לא מוצג יותר */
+  hlvClearSlot();
   if(homeFilter){ renderStrip(el,games); return; }
-  /* v161 (בקשת פיני 20.12): אותם 3 משחקים ובאותו סדר כמו באתר החי v155 — pickHomeSpotlight, בלי הדירוג החכם של v160 ובלי "עוד משחקים שכדאי לראות" */
-  const listPool=hlvG?games.filter(x=>String(x.id)!==String(hlvG.id)):games;
-  const picks=pickHomeSpotlight(listPool,3);
-  if(!picks.length){ renderStrip(el,[]); return; }
-  el.innerHTML=picks.map(hxCardHtml).join('');
-  pinStripStart(el);
-  try{ hxPaintColors(el); }catch(e){}
-  try{ hxHydrateHeroes(picks); }catch(e){}
+  /* v187: רשימה אחת של משחקי היום, מדורגת לפי העניין לצופה הישראלי, המעניין ביותר למעלה */
+  renderRankedHome(el,games);
 }
 function scoreCell(g,side){
   const val=g[side].score;
