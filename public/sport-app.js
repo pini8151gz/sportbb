@@ -41,9 +41,11 @@ function showPage(name, push){
   else if(name==='results'){ resultsGroup='hour'; paintResultsGroupChips(); loadResultsRange(); }
   else if(name==='abroad'){ renderAbroadPage(); loadIsraelisAbroad().then(()=>renderAbroadPage()); }
   else if(name==='updates'){ loadXFeed(); }
+  if(name!=='updates'){ const xp=document.getElementById('x-new-pill'); if(xp) xp.hidden=true; }
 }
 document.querySelectorAll('.bottom-nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 const XFEED_KEY='sportbb_xfeed';
+const XNOIMG_KEY='sportbb_x_noimg';
 let xFeedAt=0;
 let xItems=[];
 let xSeen=new Set();
@@ -52,25 +54,254 @@ let xHasMore=true;
 let xLoading=false;
 let xGen=0;
 let xObserver=null;
+let xMoreError=false;
+let xInitialError=false;
+let xPendingNew=[];
+let xRefreshing=false;
+let xNoImg=(function(){ try{ return localStorage.getItem(XNOIMG_KEY)==='1'; }catch(e){ return false; } })();
+let xOpenGroups=new Set();
+let xOpenRuns=new Set();
+const X_WIN_MS=6*3600000;
+function xPad(n){ return (n<10?'0':'')+n; }
+function xIlPartsOf(ms){
+  const f=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const o={};
+  f.formatToParts(new Date(ms)).forEach(p=>{o[p.type]=p.value;});
+  return o;
+}
 function xWhen(t){
   if(!t) return '';
-  const m=Math.max(1, Math.round((Date.now()-t)/60000));
+  const diff=Date.now()-t;
+  if(diff<60000) return 'עכשיו';
+  const m=Math.round(diff/60000);
   if(m<60) return 'לפני '+m+' דק׳';
   const h=Math.round(m/60);
   if(h<24) return 'לפני '+h+' שע׳';
-  return 'לפני '+Math.round(h/24)+' ימים';
+  const d=Math.round(h/24);
+  return d===1?'אתמול':'לפני '+d+' ימים';
 }
-function xCardHtml(t){
-  return '<a class="x-card" data-xid="'+esc(t.id||'')+'" href="'+esc(t.href)+'" target="_blank" rel="noopener noreferrer">'+
-    '<div class="x-top"><img class="x-av" src="'+esc(t.avatar)+'" alt="" width="36" height="36" decoding="async">'+
-    '<div class="x-who"><b>'+esc(t.name)+'</b><span>@'+esc(t.handle)+' · '+esc(xWhen(t.time))+'</span></div></div>'+
+function xClock(t){
+  if(!t) return '';
+  const o=xIlPartsOf(t);
+  const today=xIlPartsOf(Date.now());
+  const hm=o.hour+':'+o.minute;
+  if(o.year===today.year && o.month===today.month && o.day===today.day) return hm;
+  return o.day+'.'+o.month+' · '+hm;
+}
+function xTimeHtml(t){
+  if(!t) return '';
+  return '<time class="x-time" datetime="'+new Date(t).toISOString()+'"><span class="x-rel" data-xt="'+Number(t)+'">'+esc(xWhen(t))+'</span><span class="x-clock" dir="ltr">'+esc(xClock(t))+'</span></time>';
+}
+function xTickTimes(){
+  document.querySelectorAll('#x-feed [data-xt]').forEach(el=>{
+    const t=Number(el.getAttribute('data-xt'));
+    const s=xWhen(t);
+    if(el.textContent!==s) el.textContent=s;
+  });
+  document.querySelectorAll('#x-feed [data-xc]').forEach(el=>{
+    const s=xClock(Number(el.getAttribute('data-xc')));
+    if(el.textContent!==s) el.textContent=s;
+  });
+}
+setInterval(xTickTimes, 30000);
+function xImgUrl(u, size){
+  u=String(u||'');
+  if(!/pbs\.twimg\.com/.test(u)) return u;
+  if(/[?&]name=/.test(u)) return u.replace(/([?&])name=[^&]*/, '$1name='+size);
+  return u+(u.indexOf('?')>=0?'&':'?')+'name='+size;
+}
+function xMediaKind(t){
+  if(t.media) return t.media;
+  if(/video_thumb/.test(t.photo||'')) return 'video';
+  return t.photo?'photo':'';
+}
+function xMediaHtml(t){
+  if(!t.photo || xNoImg) return '';
+  const kind=xMediaKind(t);
+  const count=Number(t.mediaCount)||1;
+  let badge='';
+  if(kind==='video') badge='<span class="x-badge x-badge-video"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l10.5-6.5z"/></svg>וידאו</span>';
+  else if(kind==='gif') badge='<span class="x-badge">GIF</span>';
+  else if(count>1) badge='<span class="x-badge"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="7" width="13" height="13" rx="2.5"/><path d="M4 16.5V6a2 2 0 0 1 2-2h10.5"/></svg>'+count+' תמונות</span>';
+  return '<button type="button" class="x-media" data-xzoom="'+esc(xImgUrl(t.photo,'large'))+'" aria-label="'+(kind==='video'?'וידאו מצורף — פתיחה ב-X':'הגדלת התמונה')+'">'+
+    '<img class="x-photo" src="'+esc(xImgUrl(t.photo,'medium'))+'" alt="" loading="lazy" decoding="async" crossorigin="anonymous">'+badge+'</button>';
+}
+function xPop(t){
+  const likes=Number(t.likes), rts=Number(t.rts), views=Number(t.views);
+  if(!Number.isFinite(likes) && !Number.isFinite(rts) && !Number.isFinite(views)) return -1;
+  return (Number.isFinite(likes)?likes:0)+2*(Number.isFinite(rts)?rts:0)+(Number.isFinite(views)?views/200:0);
+}
+function xPopLabel(t){
+  const likes=Number(t.likes), views=Number(t.views);
+  const fmt=n=>n>=10000?Math.round(n/1000)+'K':n>=1000?(Math.round(n/100)/10)+'K':String(n);
+  const parts=[];
+  if(Number.isFinite(views) && views>0) parts.push('<span title="צפיות"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>'+fmt(views)+'</span>');
+  if(Number.isFinite(likes) && likes>0) parts.push('<span title="לייקים"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7.5-4.6-7.5-10A4 4 0 0 1 12 7.3 4 4 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg>'+fmt(likes)+'</span>');
+  return parts.length?'<span class="x-pop">'+parts.join('')+'</span>':'';
+}
+const X_STOP=new Set('של על עם את זה זו הוא היא הם הן אני אתה אנחנו לא כן גם רק עוד כל אבל או אם כי מה מי איך למה יש אין היה היתה הייתה היו יהיה להיות אחרי לפני בין עד כמו יותר פחות כבר שוב כאן שם היום אתמול מחר עכשיו מאוד כך כדי אצל מן אל ידי אותו אותה אלה אלו זהו אחד אחת שני שתי כמה איזה ניתן אפשר צריך יכול רוצה אמר אמרה אומר אומרת הוסיף לפי בעקבות במהלך לאחר נגד תחת מול בתוך אודות לגבי עצמו עצמה שלהם שלה שלו שלנו דקות שעות שנה שנים פעם ראשון ראשונה חדש חדשה גדול גדולה טוב טובה הכי בו בה לו לה להם להן ממנו ממנה אליו אליה עליו עליה איתו איתה ממש פשוט בדיוק אולי כנראה כעת סוף תחילת דרך צפוי צפויה עשוי עשויה עשויים נמצא נמצאת הפך הפכה קיבל קיבלה הגיע הגיעה יוצא יוצאת כאשר למרות זאת בנוסף אמנם אכן הרי הנה וגם תמיד בלי ללא כולל בזמן זמן רגע הרגע הערב הבוקר הלילה שבוע החודש העונה עונה משחק המשחק משחקים קבוצה הקבוצה קבוצת מועדון המועדון שחקן השחקן שחקנים מאמן המאמן אוהדים האוהדים דיווח רשמי רשמית פרסום חשיפה סנסציה מרגש וואו סיפור הסיפור תמונה התמונה צפו סרטון'.split(' '));
+function xNorm(s){
+  return String(s||'').replace(/[\u0591-\u05C7]/g,'').replace(/['"׳״’‘“”\x60]/g,'').replace(/[^\u0590-\u05FFa-zA-Z0-9]+/g,' ').toLowerCase().trim();
+}
+function xStem(w){
+  let s=w;
+  for(let i=0;i<2;i++){
+    if(s.length>=5 && 'והבלמשכ'.indexOf(s[0])>=0 && /[\u0590-\u05FF]/.test(s[1])) s=s.slice(1);
+  }
+  return s;
+}
+function xTokens(text){
+  const out=new Set();
+  xNorm(text).split(' ').forEach(raw=>{
+    if(!raw || X_STOP.has(raw)) return;
+    const st=xStem(raw);
+    if(X_STOP.has(st)) return;
+    if(/^\d+$/.test(st)){ if(st.length>=2) out.add(st); return; }
+    if(st.length<3) return;
+    out.add(st);
+  });
+  return out;
+}
+function xSimOk(a,b,df){
+  if(a.size<2 || b.size<2) return 0;
+  const shared=[];
+  a.forEach(t=>{ if(b.has(t)) shared.push(t); });
+  if(shared.length<3) return 0;
+  const overlap=shared.length/Math.min(a.size,b.size);
+  const rare=shared.filter(t=>(df.get(t)||0)<=3).length;
+  if((rare>=3 && overlap>=0.3) || (rare>=2 && overlap>=0.6 && shared.length>=4)) return overlap;
+  return 0;
+}
+/* v185: איחוד דיווחים על אותו סיפור — מילות מפתח משותפות ונדירות בטקסט המתורגם, בחלון של 6 שעות */
+function xBuildGroups(items){
+  const toks=items.map(it=>it._tok || (it._tok=xTokens(it.text)));
+  const df=new Map();
+  toks.forEach(s=>s.forEach(t=>df.set(t,(df.get(t)||0)+1)));
+  const groups=[];
+  for(let i=0;i<items.length;i++){
+    let best=-1, bestScore=0;
+    for(let g=0;g<groups.length;g++){
+      const mem=groups[g];
+      if(!mem.some(j=>Math.abs((items[i].time||0)-(items[j].time||0))<=X_WIN_MS)) continue;
+      let all=true, sum=0;
+      for(const j of mem){
+        const sc=xSimOk(toks[i],toks[j],df);
+        if(!sc){ all=false; break; }
+        sum+=sc;
+      }
+      if(all && sum/mem.length>bestScore){ best=g; bestScore=sum/mem.length; }
+    }
+    if(best>=0) groups[best].push(i); else groups.push([i]);
+  }
+  return groups.map(mem=>{
+    const list=mem.map(i=>items[i]);
+    let lead=list[0];
+    list.forEach(t=>{
+      const p=xPop(t), q=xPop(lead);
+      if(p>q || (p===q && (t.time||0)<(lead.time||0))) lead=t;
+    });
+    const latest=Math.max.apply(null, list.map(t=>t.time||0));
+    return {key:String(lead.id), lead, items:list, latest, handle:String(lead.handle||'')};
+  }).sort((a,b)=>b.latest-a.latest);
+}
+function xActionsHtml(t){
+  return '<div class="x-actions">'+
+    '<button type="button" class="x-act" data-xcopy="'+esc(t.id)+'" aria-label="העתקת הטקסט"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.2A1.7 1.7 0 0 0 13.8 4.5H6.2A1.7 1.7 0 0 0 4.5 6.2v7.6a1.7 1.7 0 0 0 1.7 1.7h2.3"/></svg><span>העתק</span></button>'+
+    '<button type="button" class="x-act" data-xshare="'+esc(t.id)+'" aria-label="שיתוף כתמונה"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="m8 7.5 4-4 4 4"/><path d="M5 12.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.5"/></svg><span>שיתוף</span></button>'+
+    '<a class="x-act x-act-x" href="'+esc(t.href)+'" target="_blank" rel="noopener noreferrer" aria-label="פתיחה ב-X"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M17.6 3h3.1l-6.8 7.8L21.9 21h-6.3l-4.9-6.4L5.1 21H2l7.3-8.3L2.4 3h6.4l4.4 5.9zm-1.1 16.2h1.7L7.6 4.7H5.8z"/></svg><span>צפייה ב-X</span></a>'+
+    xPopLabel(t)+
+  '</div>';
+}
+function xHeadHtml(t){
+  return '<div class="x-top"><img class="x-av" src="'+esc(t.avatar)+'" alt="" width="36" height="36" decoding="async" crossorigin="anonymous" loading="lazy">'+
+    '<div class="x-who"><b>'+esc(t.name)+'</b><bdi class="x-handle" dir="ltr">@'+esc(t.handle)+'</bdi></div>'+
+    xTimeHtml(t.time)+'</div>';
+}
+function xSubHtml(t){
+  return '<div class="x-sub" data-xid="'+esc(t.id)+'">'+
+    '<div class="x-sub-top"><img class="x-av sm" src="'+esc(t.avatar)+'" alt="" width="22" height="22" decoding="async" loading="lazy"><b>'+esc(t.name)+'</b><bdi class="x-handle" dir="ltr">@'+esc(t.handle)+'</bdi>'+xTimeHtml(t.time)+'</div>'+
     (t.text?'<p>'+esc(t.text)+'</p>':'')+
-    (t.photo?'<img class="x-photo" src="'+esc(t.photo)+'" alt="" loading="lazy" decoding="async">':'')+
-    '</a>';
+    xMediaHtml(t)+
+    xActionsHtml(t)+
+  '</div>';
+}
+function xCardHtml(g){
+  const t=g.lead;
+  const others=g.items.filter(x=>x!==t).sort((a,b)=>(b.time||0)-(a.time||0));
+  const open=xOpenGroups.has(g.key);
+  return '<article class="x-card'+(others.length?' x-grouped':'')+'" data-xid="'+esc(t.id)+'" data-xgroup="'+esc(g.key)+'">'+
+    xHeadHtml(t)+
+    (t.text?'<p class="x-text">'+esc(t.text)+'</p>':'')+
+    xMediaHtml(t)+
+    xActionsHtml(t)+
+    (others.length?'<button type="button" class="x-more-reports" data-xexpand="'+esc(g.key)+'" aria-expanded="'+(open?'true':'false')+'"><span>'+(open?'הסתרת הדיווחים הנוספים':'+'+others.length+(others.length===1?' דיווח נוסף':' דיווחים נוספים'))+'</span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>'+
+      '<div class="x-subs"'+(open?'':' hidden')+'>'+others.map(xSubHtml).join('')+'</div>':'')+
+  '</article>';
+}
+/* מקור אחד ברצף: 3 כרטיסים ומעלה מאותו מקור ברצף — מציגים את הראשון ומקפלים את השאר */
+function xRenderUnits(groups){
+  const units=[];
+  let i=0;
+  while(i<groups.length){
+    let j=i+1;
+    while(j<groups.length && groups[j].handle && groups[j].handle===groups[i].handle) j++;
+    const run=groups.slice(i,j);
+    if(run.length>=3){
+      const key='run-'+run[0].key;
+      const open=xOpenRuns.has(key);
+      const hiddenCount=run.slice(1).reduce((a,g)=>a+g.items.length,0);
+      units.push(xCardHtml(run[0]));
+      units.push('<button type="button" class="x-run-toggle" data-xrun="'+esc(key)+'" aria-expanded="'+(open?'true':'false')+'"><img class="x-av sm" src="'+esc(run[0].lead.avatar)+'" alt="" width="20" height="20" decoding="async" loading="lazy"><span>'+(open?'הסתרת ':'עוד ')+hiddenCount+' עדכונים מ'+esc(run[0].lead.name||run[0].handle)+'</span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>');
+      units.push('<div class="x-run" data-xrunbox="'+esc(key)+'"'+(open?'':' hidden')+'>'+run.slice(1).map(xCardHtml).join('')+'</div>');
+    } else {
+      run.forEach(g=>units.push(xCardHtml(g)));
+    }
+    i=j;
+  }
+  return units.join('');
+}
+function renderXFeed(){
+  const box=document.getElementById('x-feed');
+  if(!box) return;
+  box.classList.toggle('noimg', xNoImg);
+  if(!xItems.length){
+    box.innerHTML='<div class="glass state-msg">אין עדכונים להצגה כרגע — ננסה שוב בעוד רגע'+(xInitialError?'<button type="button" class="x-retry" data-xretry="initial">נסה שוב</button>':'')+'</div>';
+    return;
+  }
+  box.innerHTML=xRenderUnits(xBuildGroups(xItems));
+}
+function xFindItem(id){
+  return xItems.find(t=>String(t.id)===String(id)) || null;
 }
 function ensureXChrome(){
   const box=document.getElementById('x-feed');
   if(!box) return;
+  if(!document.getElementById('x-tools')){
+    const bar=document.createElement('div');
+    bar.id='x-tools';
+    bar.className='x-tools';
+    bar.innerHTML='<button type="button" class="x-tool" id="x-refresh" aria-label="רענון העדכונים"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/></svg><span>רענן</span></button>'+
+      '<button type="button" class="x-tool" id="x-img-toggle" aria-pressed="'+(xNoImg?'true':'false')+'"><svg class="x-ic-on" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m20.5 16-4.8-4.8L6 19"/></svg><svg class="x-ic-off" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.4 5H18a2.5 2.5 0 0 1 2.5 2.5v7.6"/><path d="M20.5 16.5V16"/><path d="M17 19H6a2.5 2.5 0 0 1-2.5-2.5V7.5"/></svg><span class="x-img-label"></span></button>'+
+      '<span class="x-auto" id="x-auto" aria-live="polite"></span>';
+    box.parentNode.insertBefore(bar, box);
+    bar.querySelector('#x-refresh').addEventListener('click',()=>refreshXNew(true));
+    bar.querySelector('#x-img-toggle').addEventListener('click',()=>{
+      xNoImg=!xNoImg;
+      try{ localStorage.setItem(XNOIMG_KEY, xNoImg?'1':'0'); }catch(e){}
+      syncXTools();
+      renderXFeed();
+    });
+    syncXTools();
+  }
+  if(!document.getElementById('x-new-pill')){
+    const pill=document.createElement('button');
+    pill.type='button';
+    pill.id='x-new-pill';
+    pill.className='x-new-pill';
+    pill.hidden=true;
+    document.body.appendChild(pill);
+    pill.addEventListener('click',()=>applyPendingNew(true));
+  }
   if(!document.getElementById('x-sentinel')){
     const sent=document.createElement('div');
     sent.id='x-sentinel';
@@ -78,43 +309,52 @@ function ensureXChrome(){
     sent.setAttribute('aria-live','polite');
     box.parentNode.insertBefore(sent, box.nextSibling);
   }
+  if(!box.dataset.xbound){
+    box.dataset.xbound='1';
+    box.addEventListener('click', onXFeedClick);
+  }
   bindXObserver();
+}
+function syncXTools(){
+  const t=document.getElementById('x-img-toggle');
+  if(!t) return;
+  t.setAttribute('aria-pressed', xNoImg?'true':'false');
+  t.classList.toggle('on', xNoImg);
+  const lab=t.querySelector('.x-img-label');
+  if(lab) lab.textContent=xNoImg?'הצגת תמונות':'ללא תמונות';
 }
 function setXSentinel(state){
   const sent=document.getElementById('x-sentinel');
   if(!sent) return;
   if(state==='loading') sent.innerHTML='<span class="x-more-load"><i></i>טוען עדכונים קודמים…</span>';
+  else if(state==='error') sent.innerHTML='<span class="x-more-err">לא הצלחנו לטעון עדכונים קודמים <button type="button" class="x-retry" data-xretry="more">נסה שוב</button></span>';
   else if(state==='end' && xItems.length) sent.innerHTML='<span class="x-more-end">אין עדכונים ישנים יותר</span>';
   else sent.innerHTML='';
 }
 function paintXFeed(items){
-  const box=document.getElementById('x-feed');
-  if(!box) return;
   xItems=[];
   xSeen=new Set();
-  const list=(items||[]).filter(t=>t && t.id && !xSeen.has(String(t.id)) && (xSeen.add(String(t.id))||true));
-  xItems=list;
-  if(!list.length){
-    box.innerHTML='<div class="glass state-msg">אין עדכונים להצגה כרגע — ננסה שוב בעוד רגע</div>';
-    return;
-  }
-  box.innerHTML=list.map(xCardHtml).join('');
-}
-function appendXItems(items){
-  const box=document.getElementById('x-feed');
-  if(!box) return;
-  const fresh=[];
   (items||[]).forEach(t=>{
     if(!t||!t.id) return;
     const id=String(t.id);
     if(xSeen.has(id)) return;
     xSeen.add(id);
-    fresh.push(t);
+    xItems.push(t);
   });
-  if(!fresh.length) return;
-  if(!box.querySelector('.x-card')) box.innerHTML='';
-  box.insertAdjacentHTML('beforeend', fresh.map(xCardHtml).join(''));
-  xItems=xItems.concat(fresh);
+  renderXFeed();
+}
+function appendXItems(items){
+  let added=0;
+  (items||[]).forEach(t=>{
+    if(!t||!t.id) return;
+    const id=String(t.id);
+    if(xSeen.has(id)) return;
+    xSeen.add(id);
+    xItems.push(t);
+    added++;
+  });
+  if(added) renderXFeed();
+  return added;
 }
 function xQuery(before){
   const q=new URLSearchParams();
@@ -123,19 +363,38 @@ function xQuery(before){
   if(before) q.set('before', before);
   return '/api/x-list?'+q.toString();
 }
+function xFetchJson(url){
+  const ctl=typeof AbortController!=='undefined'?new AbortController():null;
+  const timer=setTimeout(()=>{ try{ ctl&&ctl.abort(); }catch(e){} }, 15000);
+  return fetch(url, ctl?{signal:ctl.signal}:undefined).then(r=>{
+    if(!r.ok) throw new Error('http '+r.status);
+    return r.json();
+  }).finally(()=>clearTimeout(timer));
+}
+function xUpdatesVisible(){
+  const page=document.getElementById('page-updates');
+  return !!(page && page.classList.contains('visible'));
+}
 function bindXObserver(){
   const sent=document.getElementById('x-sentinel');
   if(!sent || xObserver || typeof IntersectionObserver==='undefined') return;
+  /* v185: טוענים מראש כשני מסכים לפני הסוף, כך שלא מורגשת המתנה */
   xObserver=new IntersectionObserver(entries=>{
     if(!entries.some(e=>e.isIntersecting)) return;
-    const page=document.getElementById('page-updates');
-    if(!page || !page.classList.contains('visible')) return;
+    if(!xUpdatesVisible()) return;
     loadMoreX();
-  }, {root:null, rootMargin:'800px 0px', threshold:0});
+  }, {root:null, rootMargin:'1800px 0px', threshold:0});
   xObserver.observe(sent);
 }
+function xMaybeFill(){
+  if(xLoading || !xHasMore || xMoreError) return;
+  const sent=document.getElementById('x-sentinel');
+  if(!sent || !xUpdatesVisible()) return;
+  const r=sent.getBoundingClientRect();
+  if(r.top < (window.innerHeight||800)+1800) loadMoreX();
+}
 function loadMoreX(){
-  if(xLoading || !xHasMore) return;
+  if(xLoading || !xHasMore || xMoreError) return;
   if(!xCursor && !xItems.length) return;
   loadXPage(true);
 }
@@ -146,15 +405,17 @@ function loadXPage(more){
   xLoading=true;
   if(more) setXSentinel('loading');
   const before=more ? xCursor : null;
-  fetch(xQuery(before)).then(r=>r.json()).then(data=>{
+  xFetchJson(xQuery(before)).then(data=>{
     if(gen!==xGen) return;
     const items=Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
     const hasMore=Array.isArray(data) ? false : !!(data && data.hasMore);
     const next=Array.isArray(data) ? null : (data && data.nextCursor) || null;
+    xInitialError=false;
+    xMoreError=false;
     if(!more){
       xFeedAt=Date.now();
       paintXFeed(items);
-      try{ localStorage.setItem(XFEED_KEY, JSON.stringify(items)); }catch{}
+      try{ localStorage.setItem(XFEED_KEY, JSON.stringify(items)); }catch(e){}
     } else {
       appendXItems(items);
     }
@@ -165,39 +426,344 @@ function loadXPage(more){
     if(!more && !items.length) setXSentinel('');
   }).catch(()=>{
     if(gen!==xGen) return;
-    if(!more && !box.querySelector('.x-card')){
-      box.innerHTML='<div class="glass state-msg">אין עדכונים להצגה כרגע — ננסה שוב בעוד רגע</div>';
+    if(more){
+      xMoreError=true;
+      setXSentinel('error');
+    } else {
+      xInitialError=true;
+      if(!box.querySelector('.x-card')) renderXFeed();
     }
-    setXSentinel('');
   }).finally(()=>{
     if(gen===xGen) xLoading=false;
-    if(gen===xGen && xHasMore){
-      const sent=document.getElementById('x-sentinel');
-      const page=document.getElementById('page-updates');
-      if(sent && page && page.classList.contains('visible')){
-        const r=sent.getBoundingClientRect();
-        if(r.top < (window.innerHeight||800)+800) loadMoreX();
-      }
-    }
+    setTimeout(xMaybeFill, 60);
   });
 }
 function loadXFeed(force){
   const box=document.getElementById('x-feed');
   if(!box) return;
   ensureXChrome();
-  if(!force && xFeedAt && Date.now()-xFeedAt<25000 && box.querySelector('.x-card')) return;
+  startXAuto();
+  if(!force && xFeedAt && Date.now()-xFeedAt<25000 && box.querySelector('.x-card')){ setTimeout(xMaybeFill,60); return; }
   if(!box.querySelector('.x-card')){
     try{
       const w=JSON.parse(localStorage.getItem(XFEED_KEY)||'null');
       if(w&&w.length) paintXFeed(w);
-    }catch{}
+    }catch(e){}
   }
   if(force) xGen++;
   if(force){ xLoading=false; }
   xCursor=null;
   xHasMore=true;
+  xMoreError=false;
   loadXPage(false);
 }
+/* ===== v185: רענון אוטומטי + כפתור רענן ===== */
+let xAutoTimer=null;
+function startXAuto(){
+  if(xAutoTimer) return;
+  xAutoTimer=setInterval(()=>{
+    if(document.hidden || !xUpdatesVisible()) return;
+    refreshXNew(false);
+  }, 60000);
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden && xUpdatesVisible() && xFeedAt && Date.now()-xFeedAt>60000) refreshXNew(false);
+});
+function xNearTop(){
+  return (window.scrollY||document.documentElement.scrollTop||0) < 160;
+}
+function xSyncPill(){
+  const pill=document.getElementById('x-new-pill');
+  if(!pill) return;
+  const n=xPendingNew.length;
+  if(!n || !xUpdatesVisible()){ pill.hidden=true; return; }
+  pill.hidden=false;
+  pill.textContent=(n===1?'עדכון חדש אחד':n+' עדכונים חדשים')+' ↑';
+}
+function applyPendingNew(scroll){
+  if(!xPendingNew.length) return;
+  const add=xPendingNew.filter(t=>t && t.id && !xSeen.has(String(t.id)));
+  xPendingNew=[];
+  add.forEach(t=>xSeen.add(String(t.id)));
+  xItems=add.concat(xItems);
+  renderXFeed();
+  xSyncPill();
+  if(scroll) window.scrollTo({top:0, behavior:'smooth'});
+}
+function refreshXNew(manual){
+  if(xRefreshing) return Promise.resolve();
+  if(!xItems.length){ if(manual) loadXFeed(true); return Promise.resolve(); }
+  xRefreshing=true;
+  const btn=document.getElementById('x-refresh');
+  if(btn && manual) btn.classList.add('busy');
+  const gen=xGen;
+  return xFetchJson(xQuery(null)).then(data=>{
+    if(gen!==xGen) return;
+    const items=Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
+    xFeedAt=Date.now();
+    /* עדכון נתוני פופולריות/מדיה לפריטים שכבר מוצגים */
+    const byId=new Map(items.map(t=>[String(t.id),t]));
+    xItems.forEach(t=>{ const n=byId.get(String(t.id)); if(n){ ['likes','rts','views','media','mediaCount'].forEach(k=>{ if(n[k]!=null) t[k]=n[k]; }); } });
+    const pend=new Set(xPendingNew.map(t=>String(t.id)));
+    const fresh=items.filter(t=>t && t.id && !xSeen.has(String(t.id)) && !pend.has(String(t.id)));
+    if(fresh.length){
+      if(xNearTop()){
+        fresh.forEach(t=>xSeen.add(String(t.id)));
+        xItems=fresh.concat(xPendingNew.filter(t=>!xSeen.has(String(t.id))), xItems);
+        xPendingNew=[];
+        renderXFeed();
+      } else {
+        xPendingNew=fresh.concat(xPendingNew);
+      }
+    } else {
+      renderXFeed();
+    }
+    xSyncPill();
+    const auto=document.getElementById('x-auto');
+    if(auto && manual){ const o=xIlPartsOf(Date.now()); auto.textContent='עודכן '+o.hour+':'+o.minute; }
+  }).catch(()=>{
+    const auto=document.getElementById('x-auto');
+    if(auto && manual) auto.textContent='הרענון נכשל';
+  }).finally(()=>{
+    xRefreshing=false;
+    if(btn) btn.classList.remove('busy');
+  });
+}
+window.addEventListener('scroll',()=>{
+  if(xPendingNew.length && xUpdatesVisible() && xNearTop()) applyPendingNew(false);
+  if(xUpdatesVisible()){
+    const pill=document.getElementById('x-new-pill');
+    if(pill && !xPendingNew.length) pill.hidden=true;
+  }
+},{passive:true});
+/* ===== v185: פעולות בכרטיס ===== */
+function onXFeedClick(e){
+  const retry=e.target.closest('[data-xretry]');
+  if(retry){
+    if(retry.getAttribute('data-xretry')==='more'){ xMoreError=false; loadMoreX(); }
+    else loadXFeed(true);
+    return;
+  }
+  const exp=e.target.closest('[data-xexpand]');
+  if(exp){
+    const k=exp.getAttribute('data-xexpand');
+    if(xOpenGroups.has(k)) xOpenGroups.delete(k); else xOpenGroups.add(k);
+    renderXFeed();
+    return;
+  }
+  const run=e.target.closest('[data-xrun]');
+  if(run){
+    const k=run.getAttribute('data-xrun');
+    if(xOpenRuns.has(k)) xOpenRuns.delete(k); else xOpenRuns.add(k);
+    renderXFeed();
+    return;
+  }
+  const cp=e.target.closest('[data-xcopy]');
+  if(cp){ copyXItem(xFindItem(cp.getAttribute('data-xcopy')), cp); return; }
+  const sh=e.target.closest('[data-xshare]');
+  if(sh){ shareXItem(xFindItem(sh.getAttribute('data-xshare')), sh); return; }
+  const z=e.target.closest('[data-xzoom]');
+  if(z){
+    const card=z.closest('[data-xid]');
+    const it=card?xFindItem(card.getAttribute('data-xid')):null;
+    if(it && xMediaKind(it)==='video' && it.href){ window.open(it.href,'_blank','noopener'); return; }
+    openXZoom(z.getAttribute('data-xzoom'));
+  }
+}
+document.addEventListener('click',e=>{
+  const retry=e.target.closest && e.target.closest('#x-sentinel [data-xretry]');
+  if(retry){ xMoreError=false; setXSentinel('loading'); loadMoreX(); }
+});
+function xItemPlain(t){
+  const o=xIlPartsOf(t.time||Date.now());
+  return String(t.text||'').trim()+'\n\nמקור: '+(t.name||'')+' (@'+(t.handle||'')+') · '+o.day+'.'+o.month+'.'+o.year+' '+o.hour+':'+o.minute+'\n'+(t.href||'');
+}
+function xFlash(btn, text){
+  if(!btn) return;
+  const lab=btn.querySelector('span');
+  if(!lab) return;
+  const old=lab.textContent;
+  lab.textContent=text;
+  btn.classList.add('done');
+  setTimeout(()=>{ lab.textContent=old; btn.classList.remove('done'); }, 1600);
+}
+function copyXItem(t, btn){
+  if(!t) return;
+  const txt=xItemPlain(t);
+  const fallback=()=>{
+    try{
+      const ta=document.createElement('textarea');
+      ta.value=txt; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      const ok=document.execCommand('copy');
+      ta.remove();
+      xFlash(btn, ok?'הועתק':'לא הועתק');
+    }catch(e){ xFlash(btn,'לא הועתק'); }
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(()=>xFlash(btn,'הועתק'), fallback);
+  } else fallback();
+}
+function xLoadImg(src){
+  return new Promise(res=>{
+    if(!src) return res(null);
+    const im=new Image();
+    im.crossOrigin='anonymous';
+    const to=setTimeout(()=>res(null), 8000);
+    im.onload=()=>{ clearTimeout(to); res(im); };
+    im.onerror=()=>{ clearTimeout(to); res(null); };
+    im.src=src;
+  });
+}
+function xWrapLines(ctx, text, maxW){
+  const lines=[];
+  String(text||'').split('\n').forEach(par=>{
+    const words=par.split(/\s+/).filter(Boolean);
+    let line='';
+    words.forEach(w=>{
+      const test=line?line+' '+w:w;
+      if(ctx.measureText(test).width<=maxW || !line) line=test;
+      else { lines.push(line); line=w; }
+    });
+    lines.push(line);
+  });
+  return lines;
+}
+function xRoundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+/* v185: כרטיס שיתוף מצויר ב-canvas (טקסט RTL נקי, תמונות עם CORS מ-pbs.twimg.com) */
+async function buildXShareBlob(t){
+  const W=1080, pad=64, inner=W-pad*2;
+  const [logo, av, photo] = await Promise.all([
+    xLoadImg('/icon-192.png'),
+    xLoadImg(t.avatar),
+    (!xNoImg && t.photo) ? xLoadImg(xImgUrl(t.photo,'large')) : Promise.resolve(null)
+  ]);
+  try{ if(document.fonts && document.fonts.load) await Promise.all([document.fonts.load('800 44px Heebo'), document.fonts.load('600 40px Heebo')]); }catch(e){}
+  const meas=document.createElement('canvas').getContext('2d');
+  meas.font='600 42px Heebo, Rubik, Arial, sans-serif';
+  meas.direction='rtl';
+  const lines=xWrapLines(meas, t.text||'', inner-72);
+  const lh=64;
+  let imgH=0, imgW=0;
+  if(photo && photo.naturalWidth){
+    imgW=inner-72;
+    imgH=Math.round(imgW*photo.naturalHeight/photo.naturalWidth);
+    if(imgH>1100){ imgH=1100; imgW=Math.round(imgH*photo.naturalWidth/photo.naturalHeight); }
+  }
+  const headH=150, cardTop=190;
+  const cardH=44+headH+24+lines.length*lh+(imgH?imgH+32:0)+36+70;
+  const H=cardTop+cardH+120;
+  const c=document.createElement('canvas');
+  c.width=W; c.height=H;
+  const ctx=c.getContext('2d');
+  const bg=ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,'#0d1410'); bg.addColorStop(1,'#07080c');
+  ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+  const glow=ctx.createRadialGradient(W/2,0,10,W/2,0,520);
+  glow.addColorStop(0,'rgba(196,255,42,.16)'); glow.addColorStop(1,'rgba(196,255,42,0)');
+  ctx.fillStyle=glow; ctx.fillRect(0,0,W,520);
+  if(logo) ctx.drawImage(logo, W-pad-96, 48, 96, 96);
+  ctx.direction='rtl'; ctx.textAlign='right'; ctx.textBaseline='alphabetic';
+  ctx.fillStyle='#F4F7FB'; ctx.font='900 52px Rubik, Heebo, Arial, sans-serif';
+  ctx.fillText('ספורט BB', W-pad-116, 112);
+  ctx.fillStyle='#C4FF2A'; ctx.font='800 30px Heebo, Arial, sans-serif';
+  ctx.fillText('עדכונים', pad+150, 110);
+  ctx.textAlign='left';
+  ctx.fillText('sportbblive.com', pad, 110);
+  ctx.textAlign='right';
+  ctx.fillStyle='#121820';
+  xRoundRect(ctx, pad, cardTop, inner, cardH, 40); ctx.fill();
+  ctx.strokeStyle='rgba(196,255,42,.22)'; ctx.lineWidth=2; ctx.stroke();
+  const right=W-pad-36;
+  let y=cardTop+44;
+  if(av){
+    ctx.save(); ctx.beginPath(); ctx.arc(right-48, y+48, 48, 0, Math.PI*2); ctx.closePath(); ctx.clip();
+    ctx.drawImage(av, right-96, y, 96, 96); ctx.restore();
+  }
+  ctx.fillStyle='#F4F7FB'; ctx.font='800 42px Heebo, Rubik, Arial, sans-serif';
+  ctx.fillText(t.name||'', right-120, y+44);
+  ctx.fillStyle='#8B97A6'; ctx.font='700 32px Heebo, Arial, sans-serif';
+  ctx.direction='ltr'; ctx.textAlign='right';
+  ctx.fillText('@'+(t.handle||''), right-120, y+90);
+  ctx.direction='rtl';
+  const o=xIlPartsOf(t.time||Date.now());
+  ctx.textAlign='left'; ctx.direction='ltr';
+  ctx.fillStyle='#C9D3DF'; ctx.font='700 32px Heebo, Arial, sans-serif';
+  ctx.fillText(o.day+'.'+o.month+'.'+o.year+'  '+o.hour+':'+o.minute, pad+36, y+66);
+  ctx.direction='rtl'; ctx.textAlign='right';
+  y+=headH+24;
+  ctx.fillStyle='#F4F6F8'; ctx.font='600 42px Heebo, Rubik, Arial, sans-serif';
+  lines.forEach(ln=>{ y+=lh; ctx.fillText(ln, right, y-16); });
+  if(imgH){
+    y+=32;
+    const ix=pad+36+(inner-72-imgW)/2;
+    ctx.save(); xRoundRect(ctx, ix, y, imgW, imgH, 28); ctx.clip();
+    ctx.drawImage(photo, ix, y, imgW, imgH); ctx.restore();
+    y+=imgH;
+  }
+  y+=36;
+  ctx.strokeStyle='rgba(255,255,255,.08)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(pad+36, y); ctx.lineTo(W-pad-36, y); ctx.stroke();
+  ctx.fillStyle='#8B97A6'; ctx.font='700 28px Heebo, Arial, sans-serif';
+  ctx.fillText('מקור: X · @'+(t.handle||''), right, y+50);
+  ctx.fillStyle='#C4FF2A'; ctx.font='800 28px Heebo, Arial, sans-serif';
+  ctx.textAlign='left'; ctx.direction='ltr';
+  ctx.fillText('sportbblive.com', pad+36, H-52>y+50?y+50:y+50);
+  return await new Promise(res=>c.toBlob(b=>res(b),'image/png'));
+}
+function xDownloadBlob(blob, name){
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=name; a.rel='noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 30000);
+}
+async function shareXItem(t, btn){
+  if(!t || (btn && btn.disabled)) return;
+  if(btn){ btn.disabled=true; btn.classList.add('busy'); }
+  xFlash(btn,'מכין…');
+  let blob=null;
+  try{ blob=await buildXShareBlob(t); }catch(e){ blob=null; }
+  if(btn){ btn.disabled=false; btn.classList.remove('busy'); }
+  if(!blob){ xFlash(btn,'נכשל'); return; }
+  const file=new File([blob], 'sportbb-update-'+t.id+'.png', {type:'image/png'});
+  window.__xLastShare={id:t.id, blob, size:blob.size, type:blob.type, at:Date.now()};
+  let can=false;
+  try{ can=!!(navigator.share && navigator.canShare && navigator.canShare({files:[file]})); }catch(e){ can=false; }
+  if(can){
+    try{ await navigator.share({files:[file], title:'ספורט BB'}); window.__xLastShare.result='shared'; return; }
+    catch(e){ if(e && e.name==='AbortError'){ window.__xLastShare.result='abort'; return; } }
+  }
+  xDownloadBlob(blob, file.name);
+  window.__xLastShare.result='download';
+  xFlash(btn,'נשמר');
+}
+function openXZoom(src){
+  if(!src) return;
+  let z=document.getElementById('x-zoom');
+  if(!z){
+    z=document.createElement('div');
+    z.id='x-zoom';
+    z.className='x-zoom';
+    z.innerHTML='<button type="button" class="x-zoom-x" aria-label="סגירה">✕</button><img alt="">';
+    z.addEventListener('click',()=>closeXZoom());
+    document.body.appendChild(z);
+  }
+  const img=z.querySelector('img');
+  img.src=src;
+  z.classList.add('open');
+  document.body.classList.add('x-zoom-open');
+}
+function closeXZoom(){
+  const z=document.getElementById('x-zoom');
+  if(z) z.classList.remove('open');
+  document.body.classList.remove('x-zoom-open');
+}
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeXZoom(); });
 window.addEventListener('hashchange',()=>{
   const raw=location.hash.slice(1);
   const n=raw.split('/')[0]||'home';

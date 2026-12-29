@@ -12,6 +12,12 @@ type Item = {
   photo: string;
   time: number;
   href: string;
+  likes?: number;
+  rts?: number;
+  views?: number;
+  media?: "photo" | "video" | "gif" | "";
+  mediaCount?: number;
+  metaAt?: number;
 };
 type ArchiveItem = Item & {
   src: string;
@@ -344,6 +350,11 @@ function publicItem(it: ArchiveItem): Item {
     photo: it.photo,
     time: it.time,
     href: it.href,
+    likes: it.likes,
+    rts: it.rts,
+    views: it.views,
+    media: it.media,
+    mediaCount: it.mediaCount,
   };
 }
 
@@ -523,6 +534,25 @@ function photoOf(tw: Record<string, unknown> | null | undefined): string {
   return media && media.media_url_https ? String(media.media_url_https) + "?name=small" : "";
 }
 
+type TwMedia = { type?: string; media_url_https?: string };
+function mediaListOf(tw: Record<string, unknown> | null | undefined): TwMedia[] {
+  if (!tw) return [];
+  const ext = (tw.extended_entities || {}) as { media?: TwMedia[] };
+  const ents = (tw.entities || {}) as { media?: TwMedia[] };
+  if (Array.isArray(ext.media) && ext.media.length) return ext.media;
+  return Array.isArray(ents.media) ? ents.media : [];
+}
+function mediaKindOf(list: TwMedia[], photo: string): "photo" | "video" | "gif" | "" {
+  const t = list[0]?.type;
+  if (t === "video" || t === "animated_gif" || t === "photo") return t === "animated_gif" ? "gif" : t;
+  if (/video_thumb|tweet_video_thumb/.test(photo || "")) return "video";
+  return photo ? "photo" : "";
+}
+function numOrUndef(v: unknown): number | undefined {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
 function looksTruncated(tw: Record<string, unknown>, cleaned: string): boolean {
   const raw = String(tw.full_text || tw.text || "").trim();
   if (/[…]|\.\.\.$/.test(raw)) return true;
@@ -573,7 +603,13 @@ async function pull(): Promise<Pulled[]> {
     const handle = String(user.screen_name || "");
     const sourceId = String((srcTw.id_str as string) || id);
     const photo = photoOf(tw as Record<string, unknown>) || photoOf(srcTw);
+    const mediaList = mediaListOf(srcTw).length ? mediaListOf(srcTw) : mediaListOf(tw as Record<string, unknown>);
+    const stats = srcTw as Record<string, unknown>;
     out.push({
+      likes: numOrUndef(stats.favorite_count),
+      rts: numOrUndef(stats.retweet_count),
+      media: mediaKindOf(mediaList, photo),
+      mediaCount: mediaList.length || (photo ? 1 : 0),
       id,
       sourceId,
       name: String(user.name || handle),
@@ -726,6 +762,94 @@ async function repairArchivedTexts(archive: ArchiveItem[]): Promise<ArchiveItem[
   if (!updates.length) return archive;
   const translated = await translateArchiveItems(updates, archive);
   return mergeArchive(translated);
+}
+
+type FxMeta = {
+  tweet?: {
+    likes?: number;
+    retweets?: number;
+    views?: number;
+    media?: { all?: { type?: string }[]; photos?: { type?: string }[] };
+  };
+};
+async function fetchFxMeta(id: string): Promise<FxMeta["tweet"] | null> {
+  try {
+    const res = await fetch("https://api.fxtwitter.com/status/" + encodeURIComponent(id), {
+      headers: { "user-agent": "Mozilla/5.0", accept: "application/json" },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (res.status === 404) return {};
+    if (!res.ok) return null;
+    const data = (await res.json()) as FxMeta;
+    return data?.tweet || {};
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * v185: משלים פופולריות (לייקים/ריטוויטים/צפיות) וסוג מדיה (וידאו / כמה תמונות) לעדכונים בארכיון
+ * שעוד לא נבדקו. רץ רק ברקע, עד META_BATCH פריטים בכל פעם, מהחדש לישן.
+ */
+const META_BATCH = 24;
+const META_RETRY_MS = 6 * 3600_000;
+async function enrichArchiveMeta(archive: ArchiveItem[]): Promise<ArchiveItem[]> {
+  const now = Date.now();
+  const todo = archive
+    .filter((it) => it && it.id && !it.metaAt)
+    .sort((a, b) => (b.time || 0) - (a.time || 0))
+    .slice(0, META_BATCH);
+  if (!todo.length) return archive;
+  const updates: ArchiveItem[] = [];
+  const queue = todo.slice();
+  const workers = Array.from({ length: Math.min(6, queue.length) }, async () => {
+    while (queue.length) {
+      const it = queue.shift();
+      if (!it) break;
+      const m = String(it.href || "").match(/status\/(\d+)/);
+      const tw = await fetchFxMeta(m ? m[1] : it.id);
+      if (tw == null) {
+        // כשל זמני: ננסה שוב מאוחר יותר רק אם עברו כמה שעות — מסמנים ניסיון כדי לא להציף
+        if (!it.checkedAt || now - it.checkedAt > META_RETRY_MS) updates.push({ ...it, checkedAt: now });
+        continue;
+      }
+      const all = tw.media?.all || tw.media?.photos || [];
+      const kind = all.length ? all[0].type : undefined;
+      const media: ArchiveItem["media"] =
+        kind === "video" ? "video" : kind === "gif" || kind === "animated_gif" ? "gif" : kind === "photo" ? "photo" : it.media ?? mediaKindOf([], it.photo || "");
+      updates.push({
+        ...it,
+        likes: numOrUndef(tw.likes) ?? it.likes,
+        rts: numOrUndef(tw.retweets) ?? it.rts,
+        views: numOrUndef(tw.views) ?? it.views,
+        media,
+        mediaCount: all.length || it.mediaCount || (it.photo ? 1 : 0),
+        metaAt: now,
+      });
+    }
+  });
+  await Promise.all(workers);
+  if (!updates.length) return archive;
+  return mergeArchive(updates);
+}
+
+let metaInflight: Promise<unknown> | null = null;
+let lastMetaAt = 0;
+function scheduleMetaEnrich(request: Request): void {
+  if (metaInflight || refreshInflight) return;
+  if (Date.now() - lastMetaAt < 40_000) return;
+  lastMetaAt = Date.now();
+  const task = (async () => {
+    const archive = await loadArchive();
+    if (!archive.some((it) => it && it.id && !it.metaAt)) return;
+    await enrichArchiveMeta(archive);
+  })().catch((err) => {
+    console.error("x-list meta enrich failed", err instanceof Error ? err.message : "err");
+  });
+  metaInflight = task.finally(() => {
+    metaInflight = null;
+  });
+  keepAlive(request, metaInflight);
 }
 
 async function refreshArchive(): Promise<ArchiveItem[]> {
@@ -901,6 +1025,7 @@ export const Route = createFileRoute("/api/x-list")({
               }));
             }
             scheduleArchiveRefresh(request);
+            scheduleMetaEnrich(request);
           } else {
             const fresh = cache && Date.now() - cache.at < 40_000 && archiveMem && Date.now() - archiveMem.at < 40_000;
             archive = fresh && archiveMem ? archiveMem.items : await refreshArchive();
