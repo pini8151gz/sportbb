@@ -2973,3 +2973,69 @@ html body .sbb-off.sbb-off,html body #results-group-chips.sbb-off,html body #sha
 .br.zdown,.num-row.zdown{box-shadow:inset -4px 0 0 #FFB020}
 .lp-item .lg-mark{flex:0 0 28px}
 body .sbb-err{display:flex;flex-direction:column;align-items:center;text-align:center}
+
+/* ===== v193: redesigned «ישראלים באירופה» ===== */
+#page-home .abroad-wrap.abx{margin:22px 0 26px}
+#page-home .abx .abx-title{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:0 0 14px;padding:0;background:none;border:0;box-shadow:none;color:#fff;font:900 22px/1.1 Heebo,sans-serif;white-space:nowrap;letter-spacing:0}
+#page-home .abx .abx-title::before,#page-home .abx .abx-title::after{content:none;display:none}
+.abx-line{flex:1;height:2px;min-width:12px;background:linear-gradient(90deg,var(--lime,#C4FF2A),rgba(196,255,42,0))}
+.abx-line.l{transform:scaleX(-1)}
+.abx-sl{display:flex;gap:4px;flex:none;padding:0 3px}
+.abx-sl i{width:6px;height:20px;background:var(--lime,#C4FF2A);transform:skewX(-24deg)}
+#page-home #abroad-box{display:flex;flex-direction:column;gap:16px}
+#page-home .abx-card{--hc:120,140,170;--ac:120,140,170;position:relative;direction:rtl;background:#0a0d12;border-radius:18px;border:0;padding:0;overflow:hidden;isolation:isolate;box-shadow:0 10px 28px rgba(0,0,0,.45)}
+#page-home .abx-card::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);pointer-events:none;z-index:6}
+#page-home .abx-card button{appearance:none;-webkit-appearance:none;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#fff;font-family:Heebo,sans-serif;cursor:pointer;min-height:0;-webkit-tap-highlight-color:transparent}
+.abx-stage{position:relative;height:196px;overflow:hidden;background:linear-gradient(180deg,rgba(6,8,12,.35),rgba(6,8,12,.55) 60%,#0a0d12),url(/share/abx-stadium.webp) center 20%/cover no-repeat,#0a0d12}
+.abx-stage::after{content:"";position:absolute;inset:auto 0 0;height:56px;background:linear-gradient(0deg,rgba(10,13,18,.95),transparent);z-index:2;pointer-events:none}
+#page-home .abx-card .abx-hit{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+.abx-smoke{position:absolute;top:-30px;bottom:-40px;width:68%;background:rgb(var(--c));-webkit-mask:url(/share/abx-smoke.png) center/100% 100% no-repeat;mask:url(/share/abx-smoke.png) center/100% 100% no-repeat;opacity:.9;pointer-events:none;z-index:0}
+.abx-stage::before{content:"";position:absolute;inset:0;background:radial-gradient(48% 75% at 0 55%,rgba(var(--ac),.4),transparent 75%),radial-gradient(48% 75% at 100% 55%,rgba(var(--hc),.4),transparent 75%);pointer-events:none}
+.abx-smoke.home{--c:var(--hc);right:-22%}
+.abx-smoke.away{--c:var(--ac);left:-22%;transform:scaleX(-1)}
+.abx-comp{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:3;max-width:70%;padding:3px 11px;border-radius:99px;background:rgba(5,7,10,.66);color:#d5dbe3;font:700 11.5px/1.5 Heebo,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#page-home .abx-card .abx-fig{position:absolute;bottom:0;width:36%;height:172px;z-index:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.abx-fig.home{right:0}.abx-fig.away{left:0}
+.abx-fig.solo{pointer-events:none}
+#page-home .abx-card .abx-bigcrest{width:70px;height:70px;max-width:none;object-fit:contain;filter:drop-shadow(0 6px 12px rgba(0,0,0,.6));margin-top:-6px}
+.abx-fig.has-ph .abx-bigcrest{display:none}
+#page-home .abx-card .abx-ph{display:none;position:absolute;bottom:0;left:50%;width:170px;height:172px;max-width:none;transform:translateX(-50%);object-fit:cover;object-position:50% 0;border-radius:0;background:none}
+#page-home .abx-card .abx-ph.cut{display:block;filter:drop-shadow(0 4px 10px rgba(0,0,0,.55));-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+#page-home .abx-card .abx-ph.soft{display:block;width:100%;-webkit-mask-image:radial-gradient(62% 68% at 50% 44%,#000 52%,transparent 100%);mask-image:radial-gradient(62% 68% at 50% 44%,#000 52%,transparent 100%)}
+#page-home .abx-card .abx-fig.home.has-ph{-webkit-mask-image:linear-gradient(270deg,#000 80%,transparent);mask-image:linear-gradient(270deg,#000 80%,transparent)}
+#page-home .abx-card .abx-fig.away.has-ph{-webkit-mask-image:linear-gradient(90deg,#000 80%,transparent);mask-image:linear-gradient(90deg,#000 80%,transparent)}
+.abx-mid{position:absolute;left:50%;top:54%;transform:translate(-50%,-50%);z-index:3;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;color:#fff;white-space:nowrap;text-shadow:0 2px 12px rgba(0,0,0,.9)}
+.abx-mid::before{content:"";position:absolute;inset:-26px -18px;z-index:-1;background:radial-gradient(closest-side,rgba(5,7,10,.82),rgba(5,7,10,.5) 60%,transparent)}
+.abx-day{font:700 13px/1 Heebo,sans-serif;color:#e2e7ee}
+.abx-time{font:900 38px/1 Heebo,sans-serif;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.abx-score{font:900 36px/1.05 Heebo,sans-serif;font-variant-numeric:tabular-nums}
+.abx-st{font:800 12.5px/1.2 Heebo,sans-serif;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.14);text-shadow:none}
+.abx-st.live{background:#e5323e}
+.abx-tv{display:flex;justify-content:center;margin-top:4px}
+#page-home .abx-card .tv-row{display:flex;justify-content:center;align-items:center;gap:8px;margin:0;padding:0}
+#page-home .abx-card .tv-logo{height:26px;width:auto;max-width:92px;object-fit:contain}
+.abx-more{position:absolute;bottom:8px;z-index:4;display:flex;flex-wrap:wrap;gap:4px;max-width:40%}
+.abx-more.home{right:8px}.abx-more.away{left:8px;justify-content:flex-end}
+#page-home .abx-card .abx-more button{padding:3px 9px;border-radius:99px;background:rgba(8,10,14,.85);font-size:12px;font-weight:800;line-height:1.4;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.abx-bar{position:relative;display:flex;height:62px;margin-top:-6px;z-index:4;background:var(--lime,#C4FF2A)}
+#page-home .abx-card .abx-half{position:absolute;top:0;bottom:0;width:calc(50% + 8.5px);display:flex;align-items:center;gap:9px;text-align:right;background:linear-gradient(var(--dir),color-mix(in srgb,rgb(var(--c)) 58%,#0b0e13),#12161d)}
+#page-home .abx-card .abx-half.home{--c:var(--hc);--dir:270deg;right:0;padding:0 11px 0 20px;clip-path:polygon(20px 0,100% 0,100% 100%,0 100%)}
+#page-home .abx-card .abx-half.away{--c:var(--ac);--dir:90deg;left:0;flex-direction:row-reverse;text-align:left;padding:0 20px 0 11px;clip-path:polygon(0 0,100% 0,calc(100% - 20px) 100%,0 100%)}
+#page-home .abx-card .abx-crest{width:34px;height:34px;flex:none;object-fit:contain;border-radius:0;background:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.abx-txt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.abx-txt b{font:900 15px/1.15 Heebo,sans-serif;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.abx-txt small{font:600 12px/1.2 Heebo,sans-serif;color:#d3d9e2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#page-home .abx-card .abx-odds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;padding:10px}
+.abx-odds span{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 12px;border-radius:9px;background:#161b23;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.abx-odds b{font-size:13px;font-weight:800;color:var(--lime,#C4FF2A)}
+.abx-odds em{font-style:normal;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+#page-home .abx #abroad-all{margin:16px auto 0;width:min(76%,300px);min-height:46px;border-radius:4px;background:var(--lime,#C4FF2A);color:#07090C;font:900 17px/1 Heebo,sans-serif;clip-path:polygon(18px 0,100% 0,calc(100% - 18px) 100%,0 100%)}
+#page-home .abx #abroad-all.sbb-off{display:none}
+@media (max-width:375px){
+#page-home .abx .abx-title{font-size:20px;gap:8px}
+.abx-time{font-size:35px}.abx-score{font-size:33px}
+.abx-txt b{font-size:14px}
+#page-home .abx-card .abx-crest{width:30px;height:30px}
+#page-home .abx-card .abx-half{gap:7px}
+.abx-odds span{padding:0 10px}
+}

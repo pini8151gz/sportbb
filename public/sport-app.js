@@ -55,6 +55,14 @@ function sbbRestoreScroll(name){
   requestAnimationFrame(again);
 }
 try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }catch(e){}
+/* the SPA router resets to the top ({top:0,left:0}) when history returns from #match/.. to the bare "/" entry; this app owns page scroll */
+try{
+  const nativeScrollTo=window.scrollTo.bind(window);
+  window.scrollTo=function(a){
+    if(arguments.length===1&&a&&typeof a==='object'&&a.top===0&&a.left===0&&Object.keys(a).every(k=>k==='top'||k==='left'||k==='behavior')) return;
+    return nativeScrollTo.apply(null,arguments);
+  };
+}catch(e){}
 function sbbHistState(extra){
   const st=(history.state&&typeof history.state==='object')?Object.assign({},history.state):{};
   delete st.sbb; delete st.sbbDepth; delete st.sbbFrom;
@@ -2582,6 +2590,7 @@ function hxHydrateHeroes(heroes){
     const hp=document.getElementById('page-home');
     if(!hp||!hp.classList.contains('visible')) return;
     if(need.some(g=>tvsOf(g).length||g.odds)) applyHomeFilter();
+    if(need.some(g=>(lastAbroadMatches||[]).slice(0,2).some(r=>r&&r.g&&String(r.g.id)===String(g.id)))) paintAbroadHome();
   }).catch(()=>{});
 }
 /* ===== סוף v161 עיצוב דף הבית ===== */
@@ -2784,6 +2793,11 @@ function patchLiveScore(g){
   document.querySelectorAll('.match-open[data-gid="'+id+'"] .score').forEach(el=>{ if(score) el.textContent=score; });
   document.querySelectorAll('.match-open[data-gid="'+id+'"] .minute').forEach(el=>{
     if(g.isLive){ el.setAttribute('data-live-clk',id); el.setAttribute('data-clk-pre','● '); el.textContent='● '+liveClock(g); }
+  });
+  document.querySelectorAll('.abx-card[data-abx="'+id+'"]').forEach(c=>{
+    const sc=c.querySelector('.abx-score');
+    if(sc&&score) sc.textContent=score; else if(g.started&&!sc) setTimeout(paintAbroadHome,0);
+    if(sc&&!g.isLive&&c.classList.contains('is-live')) setTimeout(paintAbroadHome,0);
   });
   document.querySelectorAll('.rc-card[data-gid="'+id+'"]').forEach(rc=>{
     if(g.started){
@@ -8779,7 +8793,8 @@ function clubLeagueId(c){
   }
   return (c&&c.mainCompetitionId)||null;
 }
-const ABROAD_CACHE_KEY='sportbb_abroad_cache';
+/* v193: v2 drops cached pairings that came from the static seed list */
+const ABROAD_CACHE_KEY='sportbb_abroad_cache_v2';
 (function paintAbroadCache(){
   try{
     const c=JSON.parse(localStorage.getItem(ABROAD_CACHE_KEY)||'null');
@@ -8808,16 +8823,17 @@ async function loadIsraelisAbroad(){
     const sq=await fetchJson(API_BASE+'/squads/?'+COMMON+'&competitors='+IL_NT, 30*60*1000);
     sbbAbroadFailed=!sq;
     let athletes=((sq&&sq.squads&&sq.squads[0])||{}).athletes||[];
-    if(!athletes.length){
-      athletes=[
-        {id:39683,name:'נטע לביא',clubId:9133,shortName:'לביא'},
-        {id:46495,name:'מנור סולומון',clubId:113,shortName:'סולומון'},
-        {id:109229,name:'אוסקר גלוך',clubId:690,shortName:'גלוך'}
-      ];
-    }
+    /* v193: pairings come only from live 365 data. Seed players outside the current squad get their current club;
+       if it cannot be confirmed the player is left out. */
     const have=new Set(athletes.map(a=>a.id));
-    ABROAD_SEED.forEach(p=>{ if(p&&p.id&&!have.has(p.id)){ athletes.push(p); have.add(p.id); } });
-    ABROAD_EXTRA.forEach(p=>{ if(p&&p.id&&!have.has(p.id)) athletes.push(p); });
+    const extra=[];
+    ABROAD_SEED.concat(ABROAD_EXTRA).forEach(p=>{ if(p&&p.id&&!have.has(p.id)){ extra.push(p); have.add(p.id); } });
+    if(extra.length){
+      const ad=await fetchJson(API_BASE+'/athletes/?'+COMMON+'&athletes='+extra.map(p=>p.id).join(','), 30*60*1000).catch(()=>null);
+      const cur=new Map(((ad&&ad.athletes)||[]).filter(Boolean).map(a=>[String(a.id),a]));
+      athletes=athletes.concat(extra.map(p=>{ const a=cur.get(String(p.id)); return a&&a.clubId>0?{id:p.id,name:p.name,shortName:p.shortName,clubId:a.clubId,position:a.position}:null; }).filter(Boolean));
+    }
+    if(!athletes.length) sbbAbroadFailed=true;
     const clubIds=[...new Set(athletes.map(a=>a.clubId).filter(id=>id&&id>0&&id!==IL_NT))];
     const clubChunks=chunkIds(clubIds,20);
     const [cdata, ...clubGameBatches]=await Promise.all([
@@ -8912,7 +8928,120 @@ async function loadIsraelisAbroad(){
   }
 }
 let abroadHomeOpen=false;
+/* ===== v193: redesigned «ישראלים באירופה» home cards. Home side is on the right (RTL), as on the other home cards. ===== */
+var abxPhotos, abxTried;
+function abxChrome(){
+  const wrap=document.querySelector('#page-home .abroad-wrap');
+  if(!wrap||wrap.classList.contains('abx')) return;
+  wrap.classList.add('abx');
+  const h=wrap.querySelector('h2');
+  if(h){
+    const sl='<span class="abx-sl" aria-hidden="true"><i></i><i></i></span>';
+    h.className='abx-title';
+    h.innerHTML='<i class="abx-line" aria-hidden="true"></i>'+sl+'<span>'+esc(h.textContent.trim())+'</span>'+sl+'<i class="abx-line l" aria-hidden="true"></i>';
+  }
+}
+function abxDay(g){
+  if(!g.startTime) return '';
+  const k=dayKey(g.startTime);
+  if(k===jerYmd(0)) return 'היום';
+  if(k===jerYmd(1)) return 'מחר';
+  if(k===jerYmd(-1)) return 'אתמול';
+  return new Date(g.startTime).toLocaleDateString('he-IL',{weekday:'short',day:'numeric',month:'numeric',timeZone:TZ});
+}
+function abxCrest(id,cls,size){
+  return id?'<img class="'+cls+'" src="'+teamLogo(id,size)+'" alt="" loading="lazy" decoding="async" onerror="this.style.visibility=\'hidden\'">':'';
+}
+function abxCardHtml(rec){
+  const g=rec.g;
+  const stopped=!!g.isStopped||isStoppedGame(g);
+  const side=k=>{
+    const t=g[k];
+    const ps=(rec.players||[]).filter(p=>p&&p.id&&t.id!=null&&String(p.clubId)===String(t.id));
+    const p=ps[0], tname=esc(shortName(t.name));
+    const attrs=x=>'data-aid="'+esc(String(x.id))+'" data-aname="'+esc(x.name)+'"';
+    const crest=abxCrest(t.id,'abx-crest',72);
+    const fig=p
+      ? '<button type="button" class="abx-fig '+k+' player-open" '+attrs(p)+' tabindex="-1" aria-hidden="true">'+abxCrest(t.id,'abx-bigcrest',128)+'<img class="abx-ph" data-abx-ph="'+esc(String(p.id))+'" alt=""></button>'
+      : '<span class="abx-fig '+k+' solo" aria-hidden="true">'+abxCrest(t.id,'abx-bigcrest',128)+'</span>';
+    const more=ps.length>1?'<span class="abx-more '+k+'">'+ps.slice(1).map(x=>'<button type="button" class="player-open" '+attrs(x)+'>'+esc(x.short||x.name)+'</button>').join('')+'</span>':'';
+    const bar=p
+      ? '<button type="button" class="abx-half '+k+' player-open" '+attrs(p)+'>'+crest+'<span class="abx-txt"><b>'+esc(p.name)+'</b><small>'+tname+'</small></span></button>'
+      : '<button type="button" class="abx-half '+k+' solo match-open" data-gid="'+g.id+'" tabindex="-1">'+crest+'<span class="abx-txt"><b>'+tname+'</b></span></button>';
+    return {fig,bar,more};
+  };
+  const H=side('home'), A=side('away');
+  const tv=tvsOf(g).length?'<span class="abx-tv">'+tvHtml(g)+'</span>':'';
+  let mid='';
+  if(g.started){
+    const st=g.isLive?'<span class="abx-st live" data-live-clk="'+g.id+'" data-clk-pre="● ">● '+esc(liveClock(g)||'חי')+'</span>'
+      :'<span class="abx-st">'+esc(stopped?(g.statusText||'מושהה'):g.isDone?'סיום':(g.statusText||''))+'</span>';
+    mid=st+'<span class="abx-score" dir="ltr">'+liveScoreText(g)+'</span>'+(g.isLive?tv:'');
+  }else{
+    mid='<span class="abx-day">'+esc(stopped?(g.statusText||'מושהה'):abxDay(g))+'</span><span class="abx-time" dir="ltr">'+esc(kickoffOf(g)||g.statusText||'')+'</span>'+tv;
+  }
+  const label=esc((g.home.name||'')+' נגד '+(g.away.name||''));
+  const o=g.odds, n=v=>v==null?'–':esc(String(v));
+  const odds=(o&&!g.started)?'<button type="button" class="abx-odds match-open" data-gid="'+g.id+'" dir="ltr" tabindex="-1" aria-hidden="true">'+
+    [['2',o.away],['X',o.draw],['1',o.home]].map(x=>'<span><b>'+x[0]+'</b><em>'+n(x[1])+'</em></span>').join('')+'</button>':'';
+  const d=(k,v)=>v?' data-'+k+'="'+esc(String(v))+'"':'';
+  return '<article class="ab-home-row abx-card'+(g.isLive?' is-live':'')+(g.isDone?' is-done':'')+'" data-abx="'+g.id+'"'+d('hid',g.home.id)+d('aid',g.away.id)+d('hc',g.home.color)+d('hc2',g.home.color2)+d('ac',g.away.color)+d('ac2',g.away.color2)+'>'+
+    '<div class="abx-stage">'+
+      '<button type="button" class="abx-hit match-open" data-gid="'+g.id+'" aria-label="'+label+'"></button>'+
+      '<i class="abx-smoke home" aria-hidden="true"></i><i class="abx-smoke away" aria-hidden="true"></i>'+
+      (g.competition?'<span class="abx-comp">'+esc(g.competition)+'</span>':'')+
+      H.fig+A.fig+
+      '<span class="abx-mid">'+mid+'</span>'+H.more+A.more+
+    '</div>'+
+    '<div class="abx-bar">'+H.bar+A.bar+'</div>'+odds+
+  '</article>';
+}
+/* only this player's own 365 photo, without the generic placeholder; null -> crest fallback */
+function abxPhoto(id){
+  abxPhotos=abxPhotos||new Map();
+  if(abxPhotos.has(id)) return abxPhotos.get(id);
+  const base='https://imagescache.365scores.com/image/upload/';
+  const job=new Promise(res=>{
+    const im=new Image(); im.crossOrigin='anonymous';
+    const plain=()=>{ const b=new Image(); b.onload=()=>res(b.naturalWidth>20?{src:b.src,cut:false}:null); b.onerror=()=>res(null); b.src=base+'f_png,w_280,h_280,c_limit/Athletes/'+id; };
+    im.onerror=plain;
+    im.onload=()=>{
+      if(im.naturalWidth<=20) return res(null);
+      let u=null; try{ u=ov2Cutout(im); }catch(e){}
+      res(u?{src:u,cut:true}:{src:im.src,cut:false});
+    };
+    im.src=base+'f_png,w_280,h_280,c_limit/Athletes/'+id+'';
+  });
+  abxPhotos.set(id,job);
+  return job;
+}
+function abxHydrate(box, games){
+  box.querySelectorAll('.abx-card').forEach(c=>{
+    [['--hc','hid','hc','hc2'],['--ac','aid','ac','ac2']].forEach(([v,i,a,b])=>{
+      const set=col=>{ if(col) c.style.setProperty(v,col.join(',')); };
+      const own=hxFrom365(c.dataset[a],null);
+      if(own) set(own); else Promise.resolve(hxLogoColor(c.dataset[i])).then(col=>set(col||hxFrom365(c.dataset[b],null))).catch(()=>{});
+    });
+  });
+  box.querySelectorAll('[data-abx-ph]').forEach(img=>{
+    abxPhoto(img.dataset.abxPh).then(r=>{
+      if(!r){ img.remove(); return; }
+      img.src=r.src; img.classList.add(r.cut?'cut':'soft'); img.parentNode.classList.add('has-ph');
+    });
+  });
+  /* stored per game id: the game object may be replaced while the request is in flight */
+  abxTried=abxTried||new Set();
+  const need=games.filter(g=>!g.isDone&&!abxTried.has(String(g.id))&&(!g.odds||!tvsOf(g).length));
+  if(!need.length) return;
+  const tmp=need.map(g=>{ abxTried.add(String(g.id)); return {id:g.id}; });
+  hydrateGamesMeta(tmp).then(()=>{
+    const got=tmp.filter(m=>m.odds||m.tvs);
+    got.forEach(m=>hxTvStore.set(String(m.id),{tvs:m.tvs,tv:m.tv,odds:m.odds||null}));
+    if(got.length) paintAbroadHome();
+  }).catch(()=>{});
+}
 function paintAbroadHome(){
+  abxChrome();
   const box=document.getElementById('abroad-box');
   if(!box) return;
   const abBtn=document.getElementById('abroad-all'); if(abBtn) abBtn.classList.toggle('sbb-off',!(lastAbroadMatches||[]).length);
@@ -8927,18 +9056,14 @@ function paintAbroadHome(){
   }
   const wrap=box.closest('.abroad-wrap');
   if(wrap) wrap.style.display='';
-  const shown=all.slice(0,2);
-  const html=shown.map(rec=>{
-    const who=(rec.players||[]).map(p=>
-      '<button type="button" class="ab-who player-open" data-aid="'+p.id+'" data-aname="'+esc(p.name)+'">'+
-      playerImg(p.id,p.name,40)+'<span>'+esc(p.name)+'</span></button>'
-    ).join('');
-    return '<div class="ab-home-row">'+
-      (who?'<div class="ab-who-row">'+who+'</div>':'')+
-      gameRowHtml(rec.g)+
-      '</div>';
-  }).join('');
+  const shown=all.slice(0,2).filter(rec=>rec&&rec.g&&rec.g.home&&rec.g.away);
+  shown.forEach(rec=>{ const cur=gamesById.get(String(rec.g.id)); if(cur&&cur!==rec.g){ if(!cur.odds&&rec.g.odds) cur.odds=rec.g.odds; if(!tvsOf(cur).length&&tvsOf(rec.g).length){ cur.tvs=rec.g.tvs; cur.tv=rec.g.tv; } rec.g=cur; }
+    const m=hxTvStore.get(String(rec.g.id)); if(m){ if(!rec.g.odds&&m.odds) rec.g.odds=m.odds; if(!tvsOf(rec.g).length&&tvsOf(m).length){ rec.g.tvs=m.tvs; rec.g.tv=m.tv; rec.g.hasTV=true; } } });
+  const html=shown.map(abxCardHtml).join('');
+  if(box._abx===html&&box.querySelector('.abx-card')) return;
+  box._abx=html;
   box.innerHTML=html;
+  setTimeout(()=>{ if(box._abx===html) abxHydrate(box, shown.map(rec=>rec.g)); },0);
 }
 loadIsraelisAbroad();
 function abroadShareGames(){
