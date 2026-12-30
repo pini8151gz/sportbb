@@ -1129,7 +1129,7 @@ async function buildXShareBlob(t){
     drawText(topText);
   }
 
-  return await new Promise(res=>c.toBlob(b=>res(b),'image/png'));
+  return await new Promise(res=>c.toBlob(b=>res(b),'image/jpeg',.9));
 }
 
 function xDownloadBlob(blob, name){
@@ -1139,6 +1139,78 @@ function xDownloadBlob(blob, name){
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(url), 30000);
 }
+function showXSharePreview(t, blob, file, state){
+  const had=!!document.getElementById('share-preview');
+  sbbHidePreview();
+  const previous=document.activeElement;
+  const url=URL.createObjectURL(blob);
+  const wrap=document.createElement('div');
+  wrap.id='share-preview';
+  wrap.className='xs-preview';
+  wrap.setAttribute('dir','rtl');
+  wrap.setAttribute('role','dialog');
+  wrap.setAttribute('aria-modal','true');
+  wrap.setAttribute('aria-label','תצוגה מקדימה של כרטיס השיתוף');
+  let can=false;
+  try{ can=!!(navigator.share && navigator.canShare && navigator.canShare({files:[file]})); }catch(e){ can=false; }
+  wrap.innerHTML='<div class="xs-stage"><img src="'+url+'" alt="כרטיס שיתוף של העדכון"></div>'+
+    '<button type="button" class="xs-x" aria-label="סגירה"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'+
+    '<div class="xs-actions"><button type="button" class="xs-share"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>'+(can?'שתף':'שמירת תמונה')+'</span></button>'+
+    '<button type="button" class="xs-cancel">ביטול</button></div>'+
+    '<div class="xs-msg" role="status" aria-live="polite"></div>';
+  const close=()=>{
+    if(!wrap.isConnected) return;
+    closeSharePreview();
+    try{ if(previous && previous.isConnected && previous.focus) previous.focus({preventScroll:true}); }catch(e){}
+  };
+  const msg=wrap.querySelector('.xs-msg');
+  const main=wrap.querySelector('.xs-share'), cancel=wrap.querySelector('.xs-cancel'), x=wrap.querySelector('.xs-x');
+  const save=()=>{
+    try{
+      xDownloadBlob(blob,file.name);
+      state.result='download';
+      msg.textContent='התמונה נשמרה';
+    }catch(e){
+      state.result='open';
+      const a=document.createElement('a');
+      a.href=url; a.target='_blank'; a.rel='noopener'; a.textContent='פתיחת התמונה לשמירה';
+      msg.textContent=''; msg.appendChild(a);
+      a.click();
+    }
+  };
+  wrap.addEventListener('click',e=>{
+    if(e.target===wrap || e.target.classList.contains('xs-stage')) close();
+  });
+  wrap.addEventListener('keydown',e=>{
+    if(e.key!=='Tab') return;
+    const focus=[x,main,cancel,...Array.from(wrap.querySelectorAll('.xs-msg a'))];
+    const i=focus.indexOf(document.activeElement);
+    if(e.shiftKey && i<=0){ e.preventDefault(); focus[focus.length-1].focus(); }
+    else if(!e.shiftKey && (i===focus.length-1||i<0)){ e.preventDefault(); focus[0].focus(); }
+  });
+  x.onclick=close; cancel.onclick=close;
+  let sharing=false;
+  main.onclick=()=>{
+    if(sharing) return;
+    msg.textContent='';
+    if(!can){ save(); return; }
+    sharing=true; main.disabled=true;
+    const finish=()=>{ sharing=false; main.disabled=false; };
+    try{
+      // נקרא ישירות מתוך הלחיצה, עם הקובץ שהוכן מראש.
+      const p=navigator.share({files:[file]});
+      Promise.resolve(p).then(()=>{ state.result='shared'; finish(); },e=>{
+        finish();
+        if(e && e.name==='AbortError'){ state.result='abort'; return; }
+        state.result='error';
+        save();
+      });
+    }catch(e){ finish(); save(); }
+  };
+  document.body.appendChild(wrap);
+  if(!had) sbbPushLayer();
+  try{ x.focus({preventScroll:true}); }catch(e){}
+}
 async function shareXItem(t, btn){
   if(!t || (btn && btn.disabled)) return;
   if(btn){ btn.disabled=true; btn.classList.add('busy'); }
@@ -1147,17 +1219,10 @@ async function shareXItem(t, btn){
   try{ blob=await buildXShareBlob(t); }catch(e){ blob=null; }
   if(btn){ btn.disabled=false; btn.classList.remove('busy'); }
   if(!blob){ xFlash(btn,'נכשל'); return; }
-  const file=new File([blob], 'sportbb-update-'+t.id+'.png', {type:'image/png'});
-  window.__xLastShare={id:t.id, blob, size:blob.size, type:blob.type, at:Date.now()};
-  let can=false;
-  try{ can=!!(navigator.share && navigator.canShare && navigator.canShare({files:[file]})); }catch(e){ can=false; }
-  if(can){
-    try{ await navigator.share({files:[file], title:'ספורט BB'}); window.__xLastShare.result='shared'; return; }
-    catch(e){ if(e && e.name==='AbortError'){ window.__xLastShare.result='abort'; return; } }
-  }
-  xDownloadBlob(blob, file.name);
-  window.__xLastShare.result='download';
-  xFlash(btn,'נשמר');
+  const file=new File([blob], 'sportbb.jpg', {type:'image/jpeg'});
+  const state={id:t.id, blob, size:blob.size, type:blob.type, at:Date.now(), result:'preview'};
+  window.__xLastShare=state;
+  showXSharePreview(t,blob,file,state);
 }
 function openXZoom(src){
   if(!src) return;

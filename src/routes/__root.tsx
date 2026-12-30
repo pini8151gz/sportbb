@@ -22,7 +22,7 @@ export const Route = createRootRoute({
       { rel: "preconnect", href: "https://webws.365scores.com" },
       { rel: "preconnect", href: "https://imagescache.365scores.com" },
       { rel: "preload", href: "/sport-app.js?v=198", as: "script" },
-      { rel: "stylesheet", href: "/sport.css?v=140" },
+      { rel: "stylesheet", href: "/sport.css?v=141" },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
