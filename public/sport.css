@@ -493,6 +493,8 @@ nav.bottom-nav{
 .num-row .c-pts{color:#F5C518;font-size:.95rem;text-align:center}
 .num-row .up{color:#3DDC97}
 .num-row .dn{color:#FF6B5A}
+/* keep the sign before the number, as in the cards view */
+.num-row .up,.num-row .dn{direction:ltr;unicode-bidi:isolate}
 .num-row.z1{box-shadow:inset -4px 0 0 #C4FF2A}
 .num-row.z2{box-shadow:inset -4px 0 0 #7EB6FF}
 .num-row.z3{box-shadow:inset -4px 0 0 #C4B5FD}
