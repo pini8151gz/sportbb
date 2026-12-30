@@ -854,7 +854,7 @@ async function buildXShareBlob(t){
   }
 
   const topText=headDiv+52;
-  let bottom=H-98, footDiv=bottom-113, bottomLimit=footDiv-30;
+  let bottom=H-98, bottomLimit=bottom-34;
   let fs=46, lines=[], lh=0, textH=0;
   const ratio=hasPhoto?photo.naturalWidth/photo.naturalHeight:1;
   // תמונה רחבה מקבלת אזור נמוך יותר כדי לא להשאיר שוליים ריקים, ותמונה לאורך ממלאת את כל המקום.
@@ -878,9 +878,8 @@ async function buildXShareBlob(t){
   measure(fs);
   if(!hasPhoto){
     // v198: ללא תמונה הכרטיס בגובה התוכן, והטקסט נשאר בגודל רגיל וקריא.
-    footDiv=text?topText+textH+44:headDiv;
-    bottom=footDiv+113;
-    bottomLimit=footDiv-30;
+    bottom=text?topText+textH+48:headDiv;
+    bottomLimit=bottom;
     H=bottom+98;
   }
   // עדיף להקטין מעט את התמונה לפני שמקטינים את הטקסט מתחת לגודל נוח.
@@ -889,7 +888,7 @@ async function buildXShareBlob(t){
   if(hasPhoto && !fits()){
     measure(Math.max(20,Math.min(fs,34)));
     const need=topText+textH+gap+minImg-bottomLimit;
-    if(need>0){ H+=Math.ceil(need); bottom=H-98; footDiv=bottom-113; bottomLimit=footDiv-30; }
+    if(need>0){ H+=Math.ceil(need); bottom=H-98; bottomLimit=bottom-34; }
   }
 
   let K=2*720/1080; // 1440px רוחב, יותר מפי 2 ממסך נייד
@@ -969,7 +968,6 @@ async function buildXShareBlob(t){
     ctx.save(); xRoundRect(ctx,LX,LY,LS,LS,18); ctx.clip(); ctx.drawImage(logo,LX,LY,LS,LS); ctx.restore();
     ctx.strokeStyle='rgba(170,255,60,.55)'; ctx.lineWidth=1.5; xRoundRect(ctx,LX,LY,LS,LS,18); ctx.stroke();
   }
-  txt('ספורט BB',logo?LX-25:CR-16,96,{w:800,s:59});
   glow('rgba(130,240,10,.35)',18,()=>txt('sportbblive.com',CX+14,96,{w:700,s:38,dir:'ltr',align:'left',color:'#B5F51C'}));
 
   /* הכרטיס */
@@ -1057,20 +1055,10 @@ async function buildXShareBlob(t){
   /* טקסט ותמונה */
   let ty=topText, iy=0, ih=0;
   if(hasPhoto){
-    const avail=bottomLimit-topText-textH-gap;
-    ih=avail;
-    if(ratio>.9){
-      // מתאימים את גובה האזור לתמונה כדי לצמצם חיתוך ושוליים מטושטשים
-      const natural=IW/ratio;
-      if(1-Math.min((ratio)/(IW/avail),(IW/avail)/ratio)>.38){
-        ih=Math.min(avail,Math.max(natural,IW/ratio/.66));
-        ty=topText+Math.max(0,(avail-ih)*.43);
-      }
-    }
-    iy=ty+textH+gap;
-    if(!text) iy=topText-12;
-  }else{
-    ty=topText;
+    // v198: התמונה ממלאת את כל המקום שהתפנה אחרי הסרת שורת התחתית.
+    if(!text) ty=headDiv+34;
+    iy=text?ty+textH+gap:ty;
+    ih=bottomLimit-iy;
   }
 
   function drawText(start){
@@ -1141,44 +1129,6 @@ async function buildXShareBlob(t){
     drawText(topText);
   }
 
-  function football(x,y,r,alpha){
-    ctx.save(); ctx.globalAlpha=alpha==null?1:alpha;
-    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
-    ctx.fillStyle='#071008'; ctx.fill();
-    ctx.save(); ctx.clip();
-    ctx.fillStyle=LIME; ctx.strokeStyle=LIME; ctx.lineWidth=r*.12; ctx.lineCap='round'; ctx.lineJoin='round';
-    const pent=(px,py,pr,rot)=>{
-      ctx.beginPath();
-      for(let i=0;i<5;i++){ const a=rot+i*Math.PI*2/5; const X=px+Math.cos(a)*pr,Y=py+Math.sin(a)*pr; if(i)ctx.lineTo(X,Y);else ctx.moveTo(X,Y); }
-      ctx.closePath(); ctx.fill();
-    };
-    pent(x,y,r*.36,-Math.PI/2);
-    for(let i=0;i<5;i++){
-      const a=-Math.PI/2+i*Math.PI*2/5;
-      ctx.beginPath(); ctx.moveTo(x+Math.cos(a)*r*.32,y+Math.sin(a)*r*.32); ctx.lineTo(x+Math.cos(a)*r*.82,y+Math.sin(a)*r*.82); ctx.stroke();
-      pent(x+Math.cos(a)*r*1.12,y+Math.sin(a)*r*1.12,r*.32,a+Math.PI);
-    }
-    ctx.restore();
-    ctx.strokeStyle=LIME; ctx.lineWidth=r*.15; ctx.beginPath(); ctx.arc(x,y,r-r*.075,0,Math.PI*2); ctx.stroke();
-    ctx.restore();
-  }
-
-  /* תחתית: מקור מימין, sportbblive.com משמאל */
-  line(IL,footDiv,IR,footDiv,'rgba(255,255,255,.16)',1.5);
-  const FY=(footDiv+bottom)/2;
-  football(IL+27,FY,27);
-  txt('sportbblive.com',IL+70,FY+1,{w:700,s:29,dir:'ltr',align:'left'});
-  line(488,footDiv+27,488,bottom-27,'rgba(220,228,224,.48)',1.6);
-  if(at){
-    const segs=[{s:'מקור:',dir:'rtl',color:'#A9B1B5'},{s:at,dir:'ltr',color:'#C4CBCD'},{s:'·',dir:'ltr',color:'#A9B1B5'},{s:'X',dir:'ltr',color:'#A9B1B5'}];
-    let size=26;
-    const measureSeg=()=>{ font(ctx,400,size); return segs.reduce((n,g)=>n+ctx.measureText(g.s).width,0)+11*(segs.length-1); };
-    while(size>14 && measureSeg()>IR-512) size--;
-    let x=IR;
-    segs.forEach(g=>{ x-=txt(g.s,x,FY+1,{w:400,s:size,dir:g.dir,align:'right',color:g.color})+11; });
-  }else{
-    txt('מקור: X',IR,FY+1,{w:400,s:26,color:'#A9B1B5'});
-  }
   return await new Promise(res=>c.toBlob(b=>res(b),'image/png'));
 }
 
