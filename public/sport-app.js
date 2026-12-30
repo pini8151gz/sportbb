@@ -653,7 +653,7 @@ function refreshXNew(manual){
     /* עדכון נתוני פופולריות/מדיה לפריטים שכבר מוצגים */
     const byId=new Map(items.map(t=>[String(t.id),t]));
     let fixedText=false;
-    xItems.forEach(t=>{ const n=byId.get(String(t.id)); if(n && n.text && n.text!==t.text){ t.text=n.text; fixedText=true; } if(n){ ['likes','rts','views','media','mediaCount'].forEach(k=>{ if(n[k]!=null) t[k]=n[k]; }); } });
+    xItems.forEach(t=>{ const n=byId.get(String(t.id)); if(n && n.text && n.text!==t.text){ t.text=n.text; fixedText=true; } if(n){ ['likes','rts','views','media','mediaCount','verified'].forEach(k=>{ if(n[k]!=null) t[k]=n[k]; }); } });
     const pend=new Set(xPendingNew.map(t=>String(t.id)));
     /* v192: התשובה כוללת את כל הפיד; עדכונים ישנים מהמוצג ממתינים לגלילה. באמצע הקטע המוצג משלימים רק בלי לספור כ"חדש" */
     const top=xItems[0];
@@ -779,87 +779,427 @@ function xRoundRect(ctx,x,y,w,h,r){
   ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r);
   ctx.closePath();
 }
-/* v185: כרטיס שיתוף מצויר ב-canvas (טקסט RTL נקי, תמונות עם CORS מ-pbs.twimg.com) */
+/* v197: כרטיס שיתוף אנכי לעדכונים */
+const xVerifyMemo={};
+async function xShareVerified(t){
+  if(typeof t.verified==='boolean') return t.verified;
+  const h=String(t.handle||'');
+  if(!h) return false;
+  const other=xItems.find(i=>i && i.handle===h && typeof i.verified==='boolean');
+  if(other) return other.verified;
+  if(typeof xVerifyMemo[h]==='boolean') return xVerifyMemo[h];
+  const ctl=typeof AbortController==='function'?new AbortController():null;
+  const to=setTimeout(()=>{ if(ctl) ctl.abort(); },3500);
+  try{
+    const r=await fetch('/api/x-list?verify='+encodeURIComponent(h),ctl?{signal:ctl.signal}:undefined);
+    if(!r.ok) return false;
+    const d=await r.json();
+    if(d && typeof d.verified==='boolean'){ xVerifyMemo[h]=d.verified; return d.verified; }
+  }catch(e){}
+  finally{ clearTimeout(to); }
+  return false;
+}
 async function buildXShareBlob(t){
-  const W=1080, pad=64, inner=W-pad*2;
-  const [logo, av, photo] = await Promise.all([
-    xLoadImg('/icon-192.png'),
-    xLoadImg(t.avatar),
-    (!xNoImg && t.photo) ? xLoadImg(xImgUrl(t.photo,'large')) : Promise.resolve(null)
+  const W=1080;
+  let H=2082;
+  const LIME='#9CF20F', WHITE='#F4F6F5';
+  const F='Heebo, Rubik, Arial, sans-serif';
+  const avSrc=String(t.avatar||'');
+  const bigAv=/pbs\.twimg\.com\/profile_images\//.test(avSrc)?avSrc.replace(/_normal(\.\w+)(\?.*)?$/,'_400x400$1$2'):avSrc;
+  const [logo, av, photo, bgImg, verified] = await Promise.all([
+    xLoadImg('/icon.png'),
+    bigAv!==avSrc ? xLoadImg(bigAv).then(i=>i||xLoadImg(avSrc)) : xLoadImg(avSrc),
+    (!xNoImg && t.photo) ? xLoadImg(xImgUrl(t.photo,'large')).then(i=>i||xLoadImg(t.photo)) : Promise.resolve(null),
+    xLoadImg('/share/stadium-hero.jpg'),
+    xShareVerified(t),
+    (async()=>{ try{ if(document.fonts && document.fonts.load) await Promise.all(['400','600','700','800'].flatMap(w=>[document.fonts.load(w+' 40px Heebo','אבג'),document.fonts.load(w+' 40px Heebo','AB')])); }catch(e){} return null; })()
   ]);
-  try{ if(document.fonts && document.fonts.load) await Promise.all([document.fonts.load('800 44px Heebo'), document.fonts.load('600 40px Heebo')]); }catch(e){}
-  const meas=document.createElement('canvas').getContext('2d');
-  meas.font='600 42px Heebo, Rubik, Arial, sans-serif';
-  meas.direction='rtl';
-  const lines=xWrapLines(meas, t.text||'', inner-72);
-  const lh=64;
-  let imgH=0, imgW=0;
-  if(photo && photo.naturalWidth){
-    imgW=inner-72;
-    imgH=Math.round(imgW*photo.naturalHeight/photo.naturalWidth);
-    if(imgH>1100){ imgH=1100; imgW=Math.round(imgH*photo.naturalWidth/photo.naturalHeight); }
+  const text=String(t.text||'').replace(/\r\n?/g,'\n').trim();
+  const handle=String(t.handle||'').replace(/^@/,'');
+  const at=handle?'@'+handle:'';
+  const name=String(t.name||handle||'');
+  const hasPhoto=!!(photo && photo.naturalWidth && photo.naturalHeight);
+  const m=document.createElement('canvas').getContext('2d');
+  const font=(c,w,s)=>{ c.font=w+' '+s+'px '+F; };
+
+  const CX=52, CW=W-104, CR=CX+CW, CT=194;
+  const IL=86, IR=W-86, IW=IR-IL;
+  const headDiv=355;
+  const TW=IR-42-IL-(hasPhoto?0:48);
+  const rtl=s=>/[\u0590-\u05FF]/.test(s) || !/[A-Za-z]/.test(s);
+  const baseRtl=rtl(text);
+
+  function wrap(c,str,maxW){
+    const out=[];
+    const graphemes=w=>{
+      try{ if(typeof Intl!=='undefined' && Intl.Segmenter) return Array.from(new Intl.Segmenter('he',{granularity:'grapheme'}).segment(w),s=>s.segment); }catch(e){}
+      return Array.from(w);
+    };
+    str.split('\n').forEach(par=>{
+      const words=par.split(/\s+/).filter(Boolean);
+      let line='';
+      words.forEach(w=>{
+        const test=line?line+' '+w:w;
+        if(c.measureText(test).width<=maxW){ line=test; return; }
+        if(line){ out.push(line); line=''; }
+        if(c.measureText(w).width<=maxW){ line=w; return; }
+        graphemes(w).forEach(ch=>{
+          if(line && c.measureText(line+ch).width>maxW){ out.push(line); line=''; }
+          line+=ch;
+        });
+      });
+      out.push(line);
+    });
+    return out;
   }
-  const headH=150, cardTop=190;
-  const cardH=44+headH+24+lines.length*lh+(imgH?imgH+32:0)+36+70;
-  const H=cardTop+cardH+120;
+
+  const topText=headDiv+52;
+  let bottom=H-98, footDiv=bottom-113, bottomLimit=footDiv-30;
+  let fs=hasPhoto?46:66, lines=[], lh=0, textH=0;
+  const ratio=hasPhoto?photo.naturalWidth/photo.naturalHeight:1;
+  // תמונה רחבה מקבלת אזור נמוך יותר כדי לא להשאיר שוליים ריקים, ותמונה לאורך ממלאת את כל המקום.
+  const minImg=hasPhoto?Math.min(560,Math.max(360,IW/ratio)):0;
+  function measure(size){
+    font(m,700,size);
+    m.direction=baseRtl?'rtl':'ltr';
+    lines=text?wrap(m,text,TW):[];
+    if(lines.length>1){
+      let k=lines.length-1;
+      if(lines[k] && !/[\p{L}\p{N}]/u.test(lines[k]) && lines[k-1]){
+        const prev=lines[k-1].split(' ');
+        if(prev.length>2){ const last=prev.pop(); lines[k-1]=prev.join(' '); lines[k]=last+' '+lines[k]; }
+      }
+    }
+    lh=Math.round(size*1.42);
+    textH=lines.length*lh;
+  }
+  const gap=text&&hasPhoto?42:0;
+  const fits=()=>topText+textH+gap+minImg<=bottomLimit-(hasPhoto?0:38);
+  measure(fs);
+  // עדיף להקטין מעט את התמונה לפני שמקטינים את הטקסט מתחת לגודל נוח.
+  while(!fits() && fs>20){ fs-=1; measure(fs); }
+  // טקסט ארוך במיוחד: מאריכים את הכרטיס במקום לחתוך תוכן.
+  if(!fits()){
+    measure(Math.max(20,Math.min(fs,34)));
+    const need=topText+textH+gap+minImg-bottomLimit;
+    if(need>0){ H+=Math.ceil(need); bottom=H-98; footDiv=bottom-113; bottomLimit=footDiv-30; }
+  }
+
+  let K=2*720/1080; // 1440px רוחב, יותר מפי 2 ממסך נייד
+  if(H*K>7000) K=Math.max(0.3,7000/H);
+  if(W*H*K*K>12000000) K=Math.sqrt(12000000/(W*H));
   const c=document.createElement('canvas');
-  c.width=W; c.height=H;
+  c.width=Math.round(W*K); c.height=Math.round(H*K);
   const ctx=c.getContext('2d');
-  const bg=ctx.createLinearGradient(0,0,0,H);
-  bg.addColorStop(0,'#0d1410'); bg.addColorStop(1,'#07080c');
-  ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-  const glow=ctx.createRadialGradient(W/2,0,10,W/2,0,520);
-  glow.addColorStop(0,'rgba(196,255,42,.16)'); glow.addColorStop(1,'rgba(196,255,42,0)');
-  ctx.fillStyle=glow; ctx.fillRect(0,0,W,520);
-  if(logo) ctx.drawImage(logo, W-pad-96, 48, 96, 96);
-  ctx.direction='rtl'; ctx.textAlign='right'; ctx.textBaseline='alphabetic';
-  ctx.fillStyle='#F4F7FB'; ctx.font='900 52px Rubik, Heebo, Arial, sans-serif';
-  ctx.fillText('ספורט BB', W-pad-116, 112);
-  ctx.fillStyle='#C4FF2A'; ctx.font='800 30px Heebo, Arial, sans-serif';
-  ctx.fillText('עדכונים', pad+150, 110);
-  ctx.textAlign='left';
-  ctx.fillText('sportbblive.com', pad, 110);
-  ctx.textAlign='right';
-  ctx.fillStyle='#121820';
-  xRoundRect(ctx, pad, cardTop, inner, cardH, 40); ctx.fill();
-  ctx.strokeStyle='rgba(196,255,42,.22)'; ctx.lineWidth=2; ctx.stroke();
-  const right=W-pad-36;
-  let y=cardTop+44;
-  if(av){
-    ctx.save(); ctx.beginPath(); ctx.arc(right-48, y+48, 48, 0, Math.PI*2); ctx.closePath(); ctx.clip();
-    ctx.drawImage(av, right-96, y, 96, 96); ctx.restore();
+  ctx.scale(c.width/W,c.height/H);
+  ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality='high';
+
+  function cover(im,x,y,w,h,fy){
+    const s=Math.max(w/im.naturalWidth,h/im.naturalHeight);
+    const sw=w/s, sh=h/s;
+    ctx.drawImage(im,(im.naturalWidth-sw)/2,(im.naturalHeight-sh)*(fy==null?.5:fy),sw,sh,x,y,w,h);
   }
-  ctx.fillStyle='#F4F7FB'; ctx.font='800 42px Heebo, Rubik, Arial, sans-serif';
-  ctx.fillText(t.name||'', right-120, y+44);
-  ctx.fillStyle='#8B97A6'; ctx.font='700 32px Heebo, Arial, sans-serif';
-  ctx.direction='ltr'; ctx.textAlign='right';
-  ctx.fillText('@'+(t.handle||''), right-120, y+90);
-  ctx.direction='rtl';
-  const o=xIlPartsOf(t.time||Date.now());
-  ctx.textAlign='left'; ctx.direction='ltr';
-  ctx.fillStyle='#C9D3DF'; ctx.font='700 32px Heebo, Arial, sans-serif';
-  ctx.fillText(o.day+'.'+o.month+'.'+o.year+'  '+o.hour+':'+o.minute, pad+36, y+66);
-  ctx.direction='rtl'; ctx.textAlign='right';
-  y+=headH+24;
-  ctx.fillStyle='#F4F6F8'; ctx.font='600 42px Heebo, Rubik, Arial, sans-serif';
-  lines.forEach(ln=>{ y+=lh; ctx.fillText(ln, right, y-16); });
-  if(imgH){
-    y+=32;
-    const ix=pad+36+(inner-72-imgW)/2;
-    ctx.save(); xRoundRect(ctx, ix, y, imgW, imgH, 28); ctx.clip();
-    ctx.drawImage(photo, ix, y, imgW, imgH); ctx.restore();
-    y+=imgH;
+  function txt(str,x,y,o={}){
+    font(ctx,o.w||700,o.s||32);
+    if(o.max){
+      let s=o.s||32;
+      while(s>12 && ctx.measureText(str).width>o.max){ s-=1; font(ctx,o.w||700,s); }
+    }
+    ctx.direction=o.dir||'rtl';
+    ctx.textAlign=o.align||'right';
+    ctx.textBaseline='middle';
+    ctx.fillStyle=o.color||WHITE;
+    ctx.fillText(str,x,y);
+    return ctx.measureText(str).width;
   }
-  y+=36;
-  ctx.strokeStyle='rgba(255,255,255,.08)'; ctx.lineWidth=2;
-  ctx.beginPath(); ctx.moveTo(pad+36, y); ctx.lineTo(W-pad-36, y); ctx.stroke();
-  ctx.fillStyle='#8B97A6'; ctx.font='700 28px Heebo, Arial, sans-serif';
-  ctx.fillText('מקור: X · @'+(t.handle||''), right, y+50);
-  ctx.fillStyle='#C4FF2A'; ctx.font='800 28px Heebo, Arial, sans-serif';
-  ctx.textAlign='left'; ctx.direction='ltr';
-  ctx.fillText('sportbblive.com', pad+36, H-52>y+50?y+50:y+50);
+  function radial(x,y,r,color){
+    const g=ctx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,color); g.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  }
+  function line(x1,y1,x2,y2,color,w){
+    ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=w||1.5; ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); ctx.restore();
+  }
+  function glow(color,blur,fn){
+    ctx.save(); ctx.shadowColor=color; ctx.shadowBlur=blur*K; ctx.shadowOffsetX=0; ctx.shadowOffsetY=0; fn(); ctx.restore();
+  }
+
+  /* רקע: אצטדיון כהה עם זוהר ירוק */
+  ctx.fillStyle='#020b07'; ctx.fillRect(0,0,W,H);
+  if(bgImg){ ctx.save(); ctx.globalAlpha=.34; cover(bgImg,0,0,W,H,.4); ctx.restore(); }
+  const shade=ctx.createLinearGradient(0,0,W,0);
+  shade.addColorStop(0,'rgba(2,17,8,.55)'); shade.addColorStop(.5,'rgba(1,9,7,.78)'); shade.addColorStop(1,'rgba(2,17,8,.55)');
+  ctx.fillStyle=shade; ctx.fillRect(0,0,W,H);
+  radial(0,0,520,'rgba(100,220,10,.30)');
+  radial(W,60,430,'rgba(100,220,10,.25)');
+  radial(0,H*.72,430,'rgba(100,220,10,.23)');
+  radial(W,H,560,'rgba(110,230,10,.30)');
+  [
+    [[-40,420],[300,-40],[390,-40],[-40,535]],
+    [[-40,560],[430,-40],[455,-40],[-40,590]],
+    [[W+40,H-650],[W-500,H+40],[W-390,H+40],[W+40,H-510]],
+    [[W+40,H-460],[W-300,H+40],[W-270,H+40],[W+40,H-430]]
+  ].forEach(pts=>{
+    ctx.fillStyle='rgba(120,220,20,.12)'; ctx.beginPath();
+    pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath(); ctx.fill();
+  });
+  // פנסי אצטדיון בקצוות
+  [[18,330],[W-18,330],[18,H-880],[W-18,H-880]].forEach((p,i)=>{
+    ctx.save(); radial(p[0],p[1],115,'rgba(230,255,220,.20)');
+    ctx.shadowColor='rgba(220,255,200,.95)'; ctx.shadowBlur=12*K; ctx.fillStyle='rgba(245,255,235,.85)';
+    for(let r=0;r<2;r++) for(let k=0;k<3;k++){
+      ctx.beginPath(); ctx.arc(p[0]+(i%2?-1:1)*(k*9)+ (i%2?8:-8),p[1]+r*11+(i%2?1:-1)*k*3,3.2,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  });
+
+  /* כותרת עליונה */
+  const LS=108, LX=CR-16-LS, LY=94-LS/2;
+  if(logo){
+    glow('rgba(140,240,20,.45)',30,()=>{ ctx.fillStyle='#0b3b16'; xRoundRect(ctx,LX,LY,LS,LS,18); ctx.fill(); });
+    ctx.save(); xRoundRect(ctx,LX,LY,LS,LS,18); ctx.clip(); ctx.drawImage(logo,LX,LY,LS,LS); ctx.restore();
+    ctx.strokeStyle='rgba(170,255,60,.55)'; ctx.lineWidth=1.5; xRoundRect(ctx,LX,LY,LS,LS,18); ctx.stroke();
+  }
+  txt('ספורט BB',logo?LX-25:CR-16,96,{w:800,s:59});
+  glow('rgba(130,240,10,.35)',18,()=>txt('sportbblive.com',CX+14,96,{w:700,s:38,dir:'ltr',align:'left',color:'#B5F51C'}));
+
+  /* הכרטיס */
+  glow('rgba(140,245,20,.55)',34,()=>{ ctx.fillStyle='#061011'; xRoundRect(ctx,CX,CT,CW,bottom-CT,48); ctx.fill(); });
+  const cg=ctx.createLinearGradient(CX,CT,CR,bottom);
+  cg.addColorStop(0,'#0a1516'); cg.addColorStop(.35,'#060f11'); cg.addColorStop(.75,'#050d0f'); cg.addColorStop(1,'#091512');
+  ctx.fillStyle=cg; xRoundRect(ctx,CX,CT,CW,bottom-CT,48); ctx.fill();
+  ctx.save(); xRoundRect(ctx,CX,CT,CW,bottom-CT,48); ctx.clip();
+  radial(CR,CT+180,480,'rgba(80,150,40,.07)');
+  ctx.restore();
+  const border=ctx.createLinearGradient(CX,CT,CR,bottom);
+  border.addColorStop(0,'#B4F52B'); border.addColorStop(.12,'#6f8d68'); border.addColorStop(.3,'#b8c4bb');
+  border.addColorStop(.5,'#5e6f63'); border.addColorStop(.75,'#75a34b'); border.addColorStop(.9,'#C1FF32'); border.addColorStop(1,'#8ccb3b');
+  ctx.strokeStyle=border; ctx.lineWidth=2.6; xRoundRect(ctx,CX,CT,CW,bottom-CT,48); ctx.stroke();
+  // הדגשות זוהר על שפת הכרטיס
+  [[CX+35,CT+1,CX+230,CT+1],[CR-230,bottom-1,CR-35,bottom-1]].forEach(p=>{
+    glow('rgba(160,255,30,1)',22,()=>{
+      ctx.save(); xRoundRect(ctx,CX,CT,CW,bottom-CT,48); ctx.clip();
+      line(p[0],p[1],p[2],p[3],'#B7FA32',4); ctx.restore();
+    });
+  });
+  glow('rgba(150,255,20,.8)',18,()=>{
+    ctx.save(); xRoundRect(ctx,CX,CT,CW,bottom-CT,48);
+    const g1=ctx.createLinearGradient(0,CT,0,CT+250);
+    g1.addColorStop(0,'rgba(181,249,40,.95)'); g1.addColorStop(1,'rgba(181,249,40,0)');
+    ctx.strokeStyle=g1; ctx.lineWidth=4; ctx.stroke();
+    const g2=ctx.createLinearGradient(0,bottom-260,0,bottom);
+    g2.addColorStop(0,'rgba(181,249,40,0)'); g2.addColorStop(1,'rgba(181,249,40,.95)');
+    ctx.strokeStyle=g2; ctx.stroke(); ctx.restore();
+  });
+
+  /* כותב ותאריך */
+  const HY=(CT+headDiv)/2;
+  const AS=104, AX=IR-AS, AY=HY-AS/2;
+  ctx.save(); ctx.beginPath(); ctx.arc(AX+AS/2,HY,AS/2,0,Math.PI*2); ctx.closePath(); ctx.clip();
+  if(av) cover(av,AX,AY,AS,AS);
+  else{
+    ctx.fillStyle='#18301b'; ctx.fillRect(AX,AY,AS,AS);
+    txt(Array.from(name||'S')[0]||'S',AX+AS/2,HY,{w:800,s:44,align:'center'});
+  }
+  ctx.restore();
+  ctx.strokeStyle='rgba(220,230,225,.75)'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(AX+AS/2,HY,AS/2,0,Math.PI*2); ctx.stroke();
+
+  const DIV=488;
+  line(DIV,CT+34,DIV,headDiv-34,'rgba(220,228,224,.48)',1.6);
+  const NR=AX-20, nameMax=NR-(DIV+24);
+  const nameRtl=/[\u0590-\u05FF]/.test(name);
+  const bw=verified?29:0, bgap=verified?11:0;
+  const nameY=at?HY-21:HY;
+  const nw=txt(name,NR,nameY,{w:800,s:34,max:nameMax-bw-bgap,dir:nameRtl?'rtl':'ltr'});
+  if(verified){
+    const bx=NR-nw-bgap-bw/2, by=nameY;
+    ctx.save(); ctx.fillStyle='#1D9BF0'; ctx.beginPath();
+    for(let i=0;i<=160;i++){
+      const a=i/160*Math.PI*2, r=bw/2*(.92+.08*Math.cos(8*a));
+      const x=bx+Math.cos(a)*r, y=by+Math.sin(a)*r;
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='#fff'; ctx.lineWidth=3; ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.beginPath(); ctx.moveTo(bx-6.5,by+.5); ctx.lineTo(bx-1.8,by+5.2); ctx.lineTo(bx+7,by-4.8); ctx.stroke();
+    ctx.restore();
+  }
+  if(at) txt(at,NR,HY+23,{w:400,s:27,max:nameMax,dir:'ltr',color:'#A9B1B5'});
+
+  let date='';
+  const time=Number(t.time);
+  if(time && !isNaN(new Date(time).getTime())){
+    const o=xIlPartsOf(time);
+    date=o.day+'.'+o.month+'.'+o.year+'  '+o.hour+':'+o.minute;
+  }
+  if(date){
+    const cx=IL+14, cy=HY-19;
+    ctx.save(); ctx.strokeStyle='#BAC3C7'; ctx.lineWidth=2.8; ctx.lineCap='round'; ctx.lineJoin='round';
+    xRoundRect(ctx,cx,cy+3,36,35,5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx,cy+14); ctx.lineTo(cx+36,cy+14);
+    ctx.moveTo(cx+9,cy-3); ctx.lineTo(cx+9,cy+8); ctx.moveTo(cx+27,cy-3); ctx.lineTo(cx+27,cy+8); ctx.stroke();
+    ctx.fillStyle='#BAC3C7';
+    for(let r=0;r<2;r++) for(let k=0;k<3;k++) ctx.fillRect(cx+8+k*8,cy+20+r*8,4,4);
+    ctx.restore();
+    txt(date,cx+52,HY+1,{w:400,s:26,max:DIV-20-(cx+52),dir:'ltr',align:'left',color:'#D3D8DA'});
+  }
+  line(IL,headDiv,IR,headDiv,'rgba(255,255,255,.16)',1.5);
+
+  /* טקסט ותמונה */
+  let ty=topText, iy=0, ih=0;
+  if(hasPhoto){
+    const avail=bottomLimit-topText-textH-gap;
+    ih=avail;
+    if(ratio>.9){
+      // מתאימים את גובה האזור לתמונה כדי לצמצם חיתוך ושוליים מטושטשים
+      const natural=IW/ratio;
+      if(1-Math.min((ratio)/(IW/avail),(IW/avail)/ratio)>.38){
+        ih=Math.min(avail,Math.max(natural,IW/ratio/.66));
+        ty=topText+Math.max(0,(avail-ih)*.43);
+      }
+    }
+    iy=ty+textH+gap;
+    if(!text) iy=topText-12;
+  }else{
+    ty=topText;
+  }
+
+  function drawText(start){
+    if(!text) return;
+    const br=IR-3;
+    glow('rgba(156,242,15,.65)',15,()=>{ ctx.fillStyle=LIME; xRoundRect(ctx,br-9-(hasPhoto?0:30),start,9,Math.max(lh,textH),4.5); ctx.fill(); });
+    font(ctx,700,fs);
+    ctx.direction=baseRtl?'rtl':'ltr';
+    ctx.textAlign='right'; ctx.textBaseline='middle'; ctx.fillStyle=WHITE;
+    lines.forEach((ln,i)=>{
+      if(!ln) return;
+      ctx.direction=baseRtl?'rtl':rtl(ln)&&/[\u0590-\u05FF]/.test(ln)?'rtl':'ltr';
+      ctx.fillText(ln,IR-42-(hasPhoto?0:30),start+lh*i+lh/2);
+    });
+  }
+
+  function accents(x,y,w,h){
+    // פינה שמאלית עליונה ופינה ימנית תחתונה
+    const draw=(dx,dy,dir)=>{
+      ctx.save(); ctx.translate(dx,dy); ctx.scale(dir,dir);
+      const poly=(pts,col)=>{ ctx.fillStyle=col; ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath(); ctx.fill(); };
+      const g=ctx.createLinearGradient(0,0,150,0);
+      g.addColorStop(0,'#65B90A'); g.addColorStop(1,'#A8EF16');
+      poly([[0,0],[112,0],[0,132]],g);
+      poly([[137,0],[174,0],[0,204],[0,161]],'#91E514');
+      poly([[190,0],[201,0],[0,236],[0,223]],'rgba(160,240,35,.16)');
+      ctx.restore();
+    };
+    draw(x,y,1); draw(x+w,y+h,-1);
+  }
+
+  if(hasPhoto){
+    drawText(ty);
+    ctx.save(); xRoundRect(ctx,IL,iy,IW,ih,34); ctx.clip();
+    ctx.fillStyle='#0b1110'; ctx.fillRect(IL,iy,IW,ih);
+    const box=IW/ih;
+    const crop=1-Math.min(ratio/box,box/ratio);
+    if(crop<=.38){
+      cover(photo,IL,iy,IW,ih,.35);
+    }else{
+      // תמונה ביחס שונה: רקע מטושטש מאותה תמונה, והתמונה המלאה במרכז
+      const tiny=document.createElement('canvas'); tiny.width=28; tiny.height=Math.max(8,Math.round(28/box));
+      const tc=tiny.getContext('2d');
+      const s=Math.max(tiny.width/photo.naturalWidth,tiny.height/photo.naturalHeight);
+      const sw=tiny.width/s, sh=tiny.height/s;
+      tc.drawImage(photo,(photo.naturalWidth-sw)/2,(photo.naturalHeight-sh)/2,sw,sh,0,0,tiny.width,tiny.height);
+      const mid=document.createElement('canvas'); mid.width=112; mid.height=Math.max(8,Math.round(112/box));
+      const mc=mid.getContext('2d'); mc.imageSmoothingEnabled=true; mc.imageSmoothingQuality='high'; mc.drawImage(tiny,0,0,mid.width,mid.height);
+      ctx.drawImage(mid,IL,iy,IW,ih);
+      ctx.fillStyle='rgba(0,5,4,.38)'; ctx.fillRect(IL,iy,IW,ih);
+      const fs2=Math.min(IW/photo.naturalWidth,ih/photo.naturalHeight);
+      const pw=photo.naturalWidth*fs2, ph=photo.naturalHeight*fs2;
+      ctx.drawImage(photo,IL+(IW-pw)/2,iy+(ih-ph)/2,pw,ph);
+    }
+    accents(IL,iy,IW,ih);
+    const kind=typeof xMediaKind==='function'?xMediaKind(t):'';
+    if(kind==='video'||kind==='gif'){
+      const vx=IL+IW/2, vy=iy+ih/2;
+      ctx.fillStyle='rgba(3,10,7,.62)'; ctx.beginPath(); ctx.arc(vx,vy,49,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle='rgba(180,248,50,.9)'; ctx.lineWidth=2.5; ctx.stroke();
+      ctx.fillStyle='#fff'; ctx.beginPath(); ctx.moveTo(vx-13,vy-23); ctx.lineTo(vx+25,vy); ctx.lineTo(vx-13,vy+23); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    ctx.strokeStyle='rgba(160,205,120,.38)'; ctx.lineWidth=1.8; xRoundRect(ctx,IL,iy,IW,ih,34); ctx.stroke();
+  }else if(text){
+    /* ללא מדיה: פאנל טקסט מעוצב באותה שפה של תמונת העדכון */
+    const py=headDiv+38, ph=bottomLimit-py;
+    ctx.save(); xRoundRect(ctx,IL,py,IW,ph,34); ctx.clip();
+    const pg=ctx.createLinearGradient(IL,py,IR,py+ph);
+    pg.addColorStop(0,'rgba(35,65,24,.30)'); pg.addColorStop(.45,'rgba(8,20,19,.65)'); pg.addColorStop(1,'rgba(24,52,20,.32)');
+    ctx.fillStyle=pg; ctx.fillRect(IL,py,IW,ph);
+    const rg=ctx.createRadialGradient(W/2,py+ph*.78,0,W/2,py+ph*.78,520);
+    rg.addColorStop(0,'rgba(130,230,20,.16)'); rg.addColorStop(1,'rgba(130,230,20,0)');
+    ctx.fillStyle=rg; ctx.fillRect(IL,py,IW,ph);
+    if(text.length<900){
+      ctx.save(); ctx.globalAlpha=.10; ctx.strokeStyle=LIME; ctx.lineWidth=3;
+      const cy=py+ph*.78;
+      [150,230,310].forEach(r=>{ctx.beginPath();ctx.arc(W/2,cy,r,0,Math.PI*2);ctx.stroke();});
+      ctx.restore();
+    }
+    if(ph-textH>520) accents(IL,py,IW,ph);
+    ctx.restore();
+    ctx.strokeStyle='rgba(160,205,120,.30)'; ctx.lineWidth=1.8; xRoundRect(ctx,IL,py,IW,ph,34); ctx.stroke();
+    const decor=ph-textH>520 && !!logo;
+    const block=textH+(decor?360:0);
+    const start=py+(ph-block)/2-30;
+    const safeStart=Math.max(py+35,Math.min(start,py+ph-35-textH));
+    // הטקסט מוזז מעט פנימה מעל הקישוט התחתון
+    ctx.save();
+    drawText(safeStart);
+    ctx.restore();
+    if(decor){
+      football(W/2,safeStart+textH+235,90,.9);
+    }
+  }
+
+  function football(x,y,r,alpha){
+    ctx.save(); ctx.globalAlpha=alpha==null?1:alpha;
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fillStyle='#071008'; ctx.fill();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle=LIME; ctx.strokeStyle=LIME; ctx.lineWidth=r*.12; ctx.lineCap='round'; ctx.lineJoin='round';
+    const pent=(px,py,pr,rot)=>{
+      ctx.beginPath();
+      for(let i=0;i<5;i++){ const a=rot+i*Math.PI*2/5; const X=px+Math.cos(a)*pr,Y=py+Math.sin(a)*pr; if(i)ctx.lineTo(X,Y);else ctx.moveTo(X,Y); }
+      ctx.closePath(); ctx.fill();
+    };
+    pent(x,y,r*.36,-Math.PI/2);
+    for(let i=0;i<5;i++){
+      const a=-Math.PI/2+i*Math.PI*2/5;
+      ctx.beginPath(); ctx.moveTo(x+Math.cos(a)*r*.32,y+Math.sin(a)*r*.32); ctx.lineTo(x+Math.cos(a)*r*.82,y+Math.sin(a)*r*.82); ctx.stroke();
+      pent(x+Math.cos(a)*r*1.12,y+Math.sin(a)*r*1.12,r*.32,a+Math.PI);
+    }
+    ctx.restore();
+    ctx.strokeStyle=LIME; ctx.lineWidth=r*.15; ctx.beginPath(); ctx.arc(x,y,r-r*.075,0,Math.PI*2); ctx.stroke();
+    ctx.restore();
+  }
+
+  /* תחתית: מקור מימין, sportbblive.com משמאל */
+  line(IL,footDiv,IR,footDiv,'rgba(255,255,255,.16)',1.5);
+  const FY=(footDiv+bottom)/2;
+  football(IL+27,FY,27);
+  txt('sportbblive.com',IL+70,FY+1,{w:700,s:29,dir:'ltr',align:'left'});
+  line(488,footDiv+27,488,bottom-27,'rgba(220,228,224,.48)',1.6);
+  if(at){
+    const segs=[{s:'מקור:',dir:'rtl',color:'#A9B1B5'},{s:at,dir:'ltr',color:'#C4CBCD'},{s:'·',dir:'ltr',color:'#A9B1B5'},{s:'X',dir:'ltr',color:'#A9B1B5'}];
+    let size=26;
+    const measureSeg=()=>{ font(ctx,400,size); return segs.reduce((n,g)=>n+ctx.measureText(g.s).width,0)+11*(segs.length-1); };
+    while(size>14 && measureSeg()>IR-512) size--;
+    let x=IR;
+    segs.forEach(g=>{ x-=txt(g.s,x,FY+1,{w:400,s:size,dir:g.dir,align:'right',color:g.color})+11; });
+  }else{
+    txt('מקור: X',IR,FY+1,{w:400,s:26,color:'#A9B1B5'});
+  }
   return await new Promise(res=>c.toBlob(b=>res(b),'image/png'));
 }
+
 function xDownloadBlob(blob, name){
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');

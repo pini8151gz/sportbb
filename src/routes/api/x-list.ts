@@ -18,6 +18,7 @@ type Item = {
   views?: number;
   media?: "photo" | "video" | "gif" | "";
   mediaCount?: number;
+  verified?: boolean;
   metaAt?: number;
 };
 type ArchiveItem = Item & {
@@ -463,6 +464,7 @@ function publicItem(it: ArchiveItem): Item {
     views: it.views,
     media: it.media,
     mediaCount: it.mediaCount,
+    ...(typeof it.verified==="boolean" ? { verified: it.verified } : {}),
   };
 }
 
@@ -549,6 +551,12 @@ async function loadArchive(force = false, fast = false): Promise<ArchiveItem[]> 
 }
 
 function preferItem(prev: ArchiveItem | undefined, next: ArchiveItem): ArchiveItem {
+  const out = preferItemBase(prev, next);
+  if (!prev) return out;
+  const v = typeof next.verified === "boolean" ? next.verified : prev.verified;
+  return typeof v === "boolean" ? { ...out, verified: v } : out;
+}
+function preferItemBase(prev: ArchiveItem | undefined, next: ArchiveItem): ArchiveItem {
   if (!prev) return next;
   const prevLen = (prev.src || prev.text || "").length;
   const nextLen = (next.src || next.text || "").length;
@@ -742,6 +750,9 @@ async function pull(): Promise<Pulled[]> {
       name: String(user.name || handle),
       handle,
       avatar: String(user.profile_image_url_https || ""),
+      ...(typeof user.is_blue_verified === "boolean" || typeof user.verified === "boolean"
+        ? { verified: user.is_blue_verified === true || user.verified === true }
+        : {}),
       text: base,
       src: base,
       photo,
@@ -1184,7 +1195,7 @@ let liveLastAttemptAt = 0;
 let sharedReadAt = 0;
 let storedAt = 0;
 let lastSig = "";
-const liveSig = () => live.items.map((it) => it.id + (isReady(it) ? "+" : "-" + (it.tries || 0)) + (it.fix ? "!" : "")).join(",");
+const liveSig = () => live.items.map((it) => it.id + (isReady(it) ? "+" : "-" + (it.tries || 0)) + (it.fix ? "!" : "") + (typeof it.verified === "boolean" ? (it.verified ? "v" : "u") : "")).join(",");
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -1221,6 +1232,7 @@ function mergeLive(incoming: LiveState | null) {
   for (const it of incoming.items) {
     if (!it?.id) continue;
     const mine = byId.get(it.id);
+    if (mine && typeof mine.verified !== "boolean" && typeof it.verified === "boolean") mine.verified = it.verified;
     if (!mine) byId.set(it.id, it);
     else if (!isReady(mine) && isReady(it)) {
       Object.assign(mine, { src: it.src, text: it.text, full: it.full, neutral: it.neutral, suspect: false, tries: 0 });
@@ -1352,6 +1364,7 @@ async function buildLive(): Promise<void> {
           if (prev) {
             prev.likes = p.likes ?? prev.likes;
             prev.rts = p.rts ?? prev.rts;
+            if (typeof p.verified === "boolean" && prev.verified !== p.verified) { prev.verified = p.verified; changed = true; }
             continue;
           }
           // פריט ישן שכבר נחתך מהחלון לא יתורגם שוב.
@@ -1359,6 +1372,15 @@ async function buildLive(): Promise<void> {
           if (!isPrimarilyHebrew(p.src) && !/\p{L}/u.test(p.src.replace(/[@#]\S+/g, ""))) p.neutral = true;
           byId.set(p.id, p);
           changed = true;
+        }
+        // v197: מצב האימות הוא של החשבון עצמו, ולכן משלים גם עדכונים קודמים של אותו חשבון.
+        const authorVerified = new Map<string, boolean>();
+        for (const p of pulled.slice().sort((a, b) => a.time - b.time)) {
+          if (typeof p.verified === "boolean") authorVerified.set(p.handle.toLowerCase(), p.verified);
+        }
+        for (const it of byId.values()) {
+          const v = authorVerified.get(String(it.handle || "").toLowerCase());
+          if (typeof v === "boolean" && it.verified !== v) { it.verified = v; changed = true; }
         }
         live = { at: Date.now(), items: sortNewest([...byId.values()]).slice(0, LIVE_MAX) };
       } else if (!live.items.length) return;
@@ -1479,6 +1501,40 @@ function wantsPaged(url: URL): boolean {
   return ["limit", "before", "from", "to", "paged"].some((k) => p.has(k));
 }
 
+// v197: משלים מצב אימות אמיתי לעדכונים ישנים שנשמרו לפני שהשדה נוסף.
+const verifyCache = new Map<string, { at: number; verified: boolean | null }>();
+async function verifyResponse(handle: string): Promise<Response> {
+  if (!/^[A-Za-z0-9_]{1,15}$/.test(handle)) return Response.json({ verified: null }, { status: 400 });
+  const key = handle.toLowerCase();
+  const hit = verifyCache.get(key);
+  let verified: boolean | null = null;
+  if (hit && Date.now() - hit.at < 6 * 3600_000) verified = hit.verified;
+  else {
+    const known = live.items.find((it) => String(it.handle || "").toLowerCase() === key && typeof it.verified === "boolean");
+    if (known) verified = known.verified!;
+    else {
+      try {
+        const res = await fetch("https://api.fxtwitter.com/" + encodeURIComponent(handle), {
+          headers: { "user-agent": "Mozilla/5.0", accept: "application/json" },
+          signal: AbortSignal.timeout(3000),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { user?: { screen_name?: string; verification?: { verified?: boolean } } };
+          const u = data?.user;
+          if (u && String(u.screen_name || "").toLowerCase() === key && typeof u.verification?.verified === "boolean") verified = u.verification.verified;
+        }
+      } catch {
+        /* אין מידע: לא מציגים סמל אימות */
+      }
+    }
+    if (typeof verified === "boolean") {
+      if (verifyCache.size > 300) verifyCache.clear();
+      verifyCache.set(key, { at: Date.now(), verified });
+    }
+  }
+  return Response.json({ verified }, { headers: typeof verified === "boolean" ? { "cache-control": "public, max-age=300, s-maxage=3600" } : NO_STORE });
+}
+
 export const Route = createFileRoute("/api/x-list")({
   server: {
     handlers: {
@@ -1486,6 +1542,10 @@ export const Route = createFileRoute("/api/x-list")({
         const headers = { "cache-control": "public, max-age=15, stale-while-revalidate=60" };
         const url = new URL(request.url);
         try {
+          if (url.searchParams.has("verify")) {
+            bindSharedCache();
+            return await verifyResponse(url.searchParams.get("verify") || "");
+          }
           bindSharedCache();
           const feed = url.searchParams.has("feed");
           const paged = wantsPaged(url) || feed;
