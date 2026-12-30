@@ -1011,9 +1011,9 @@ async function buildXShareBlob(t){
   const nameRtl=/[\u0590-\u05FF]/.test(name);
   const bw=verified?29:0, bgap=verified?11:0;
   const nameY=at?HY-21:HY;
-  const nw=txt(name,NR,nameY,{w:800,s:34,max:nameMax-bw-bgap,dir:nameRtl?'rtl':'ltr'});
+  const nw=txt(name,NR-bw-bgap,nameY,{w:800,s:34,max:nameMax-bw-bgap,dir:nameRtl?'rtl':'ltr'});
   if(verified){
-    const bx=NR-nw-bgap-bw/2, by=nameY;
+    const bx=NR-bw/2, by=nameY;
     ctx.save(); ctx.fillStyle='#1D9BF0'; ctx.beginPath();
     for(let i=0;i<=160;i++){
       const a=i/160*Math.PI*2, r=bw/2*(.92+.08*Math.cos(8*a));
