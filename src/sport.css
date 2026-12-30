@@ -1632,6 +1632,38 @@ header.site-header .header-top{display:none!important}
 .x-badge{position:absolute;bottom:8px;right:8px;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(5,8,12,.78);color:#F4F7FB;font:800 .68rem Heebo,sans-serif;pointer-events:none;backdrop-filter:blur(4px)}
 .x-badge-video{background:rgba(5,8,12,.82);color:#C4FF2A}
 .x-updates.noimg .x-media{display:none}
+/* v199: Updates inline video player */
+#x-feed .xv-player{cursor:default;background:#0B0E13;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#x-feed .xv-stage{position:relative;width:100%;max-height:min(72vh,560px);max-height:min(72dvh,560px);overflow:hidden;background:#0B0E13;border-radius:14px}
+#x-feed .xv-video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;background:#0B0E13;cursor:pointer}
+#x-feed .xv-video::-webkit-media-controls,#x-feed .xv-video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none}
+#x-feed .xv-badge{top:10px;bottom:auto;right:auto;inset-inline-start:10px;z-index:2}
+#x-feed .xv-center{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:50%;background:rgba(5,8,12,.78);color:#C4FF2A;border:1px solid rgba(196,255,42,.5);pointer-events:none;transition:opacity .15s}
+#x-feed .xv-center svg{width:28px;height:28px}
+#x-feed .xv-player.is-playing .xv-center{opacity:0}
+#x-feed .xv-controls{position:absolute;z-index:3;left:0;right:0;bottom:0;padding:12px 10px 8px;direction:rtl;background:linear-gradient(180deg,rgba(5,8,12,0),rgba(5,8,12,.82) 28%,rgba(5,8,12,.94));touch-action:manipulation}
+#x-feed .xv-seek{position:relative;display:flex;align-items:center;height:30px;margin:0 6px;direction:ltr;cursor:pointer;touch-action:none;outline:none}
+#x-feed .xv-track{position:relative;width:100%;height:4px;border-radius:999px;background:rgba(255,255,255,.3)}
+#x-feed .xv-fill{position:absolute;left:0;top:0;bottom:0;width:var(--xv-progress,0%);border-radius:inherit;background:#C4FF2A;pointer-events:none}
+#x-feed .xv-thumb{position:absolute;left:var(--xv-progress,0%);top:50%;width:14px;height:14px;border-radius:50%;background:#C4FF2A;box-shadow:0 1px 5px rgba(0,0,0,.65);transform:translate(-50%,-50%);pointer-events:none;transition:width .12s,height .12s}
+#x-feed .xv-player.is-scrubbing .xv-thumb{width:20px;height:20px}
+#x-feed .xv-seek:focus-visible .xv-thumb{outline:2px solid #fff;outline-offset:2px}
+#x-feed .xv-row{display:flex;align-items:center;gap:10px;direction:rtl;min-width:0}
+#x-feed .xv-btn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 40px;width:40px;height:40px;padding:0;margin:0;border:1px solid rgba(255,255,255,.14);border-radius:50%;background:rgba(20,26,34,.92);color:#F4F7FB;cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent}
+#x-feed .xv-toggle{background:#C4FF2A;border-color:#C4FF2A;color:#0B1208}
+#x-feed .xv-sound{margin-inline-start:auto}
+#x-feed .xv-player.is-unmuted .xv-sound{background:#C4FF2A;border-color:#C4FF2A;color:#0B1208}
+#x-feed .xv-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#x-feed .xv-btn:active{transform:scale(.94)}
+#x-feed .xv-time{direction:ltr;unicode-bidi:isolate;color:#F4F7FB;font:700 .76rem Heebo,Rubik,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#x-feed .xv-duration{color:#B7C2CF}
+#x-feed .xv-player.is-wide .xv-controls{display:grid;grid-template-columns:36px auto minmax(0,1fr) 36px;align-items:center;gap:8px;padding:8px;direction:rtl}
+#x-feed .xv-player.is-wide .xv-row{display:contents}
+#x-feed .xv-player.is-wide .xv-btn{width:36px;height:36px;flex-basis:36px}
+#x-feed .xv-player.is-wide .xv-toggle{grid-column:1;grid-row:1}
+#x-feed .xv-player.is-wide .xv-time{grid-column:2;grid-row:1;font-size:.68rem}
+#x-feed .xv-player.is-wide .xv-seek{grid-column:3;grid-row:1;margin:0 6px;height:36px}
+#x-feed .xv-player.is-wide .xv-sound{grid-column:4;grid-row:1;margin:0}
 .x-actions{display:flex;align-items:center;gap:6px;margin-top:10px;direction:rtl}
 .x-act{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#B7C2CF;font:800 .7rem Heebo,sans-serif;cursor:pointer;text-decoration:none;-webkit-tap-highlight-color:transparent}
 .x-act:active{background:rgba(196,255,42,.14)}

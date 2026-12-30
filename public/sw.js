@@ -1,6 +1,6 @@
 /* ספורט BB — cache-first לתמונות ו-CSS ממוספר, network-first לדף, JS ו-API */
-const CACHE='sportbb-v56';
-const SHELL=['./manifest.json','./icon-192.png','./favicon-32.png','./sport.css?v=141'];
+const CACHE='sportbb-v57';
+const SHELL=['./manifest.json','./icon-192.png','./favicon-32.png','./sport.css?v=142'];
 const STATIC_RE=/\.(?:png|jpg|jpeg|webp|svg|woff2?)$/i;
 function isCacheableStatic(url){
   const p=url.pathname;
@@ -17,6 +17,16 @@ self.addEventListener('activate',e=>{
 });
 self.addEventListener('fetch',e=>{
   const url=new URL(e.request.url);
+  /* סרטוני X ציבוריים: הזרמה ישירה בלי לשלוח את כתובת האתר, ובלי אחסון הסרטון במטמון */
+  if(url.protocol==='https:' && url.hostname==='video.twimg.com' && e.request.method==='GET'){
+    const headers={};
+    const range=e.request.headers.get('range');
+    if(range) headers.range=range;
+    e.respondWith(fetch(url.href,{mode:'cors',referrerPolicy:'no-referrer',headers}).catch(()=>{
+      return fetch('/api/x-list?stream='+encodeURIComponent(url.href),{headers});
+    }));
+    return;
+  }
   if(url.origin!==location.origin)return;
   if(e.request.method!=='GET')return;
   if(isCacheableStatic(url)){

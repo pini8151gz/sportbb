@@ -4,6 +4,8 @@ import { blobConfigured, blobGetJson, blobList, blobPutJsonThrottled, blobSuspen
 
 const LIST =
   "https://syndication.twitter.com/srv/timeline-list/list-id/2077441250601672902?dnt=true&showHeader=false&theme=dark&lang=he";
+type VideoInfo = { url: string; ratio?: number; duration?: number };
+type VideoVariant = { url?: string; content_type?: string; bitrate?: number };
 type Item = {
   id: string;
   name: string;
@@ -18,6 +20,7 @@ type Item = {
   views?: number;
   media?: "photo" | "video" | "gif" | "";
   mediaCount?: number;
+  video?: VideoInfo;
   verified?: boolean;
   metaAt?: number;
 };
@@ -464,6 +467,7 @@ function publicItem(it: ArchiveItem): Item {
     views: it.views,
     media: it.media,
     mediaCount: it.mediaCount,
+    ...(it.video ? { video: it.video } : {}),
     ...(typeof it.verified==="boolean" ? { verified: it.verified } : {}),
   };
 }
@@ -551,7 +555,9 @@ async function loadArchive(force = false, fast = false): Promise<ArchiveItem[]> 
 }
 
 function preferItem(prev: ArchiveItem | undefined, next: ArchiveItem): ArchiveItem {
-  const out = preferItemBase(prev, next);
+  const base = preferItemBase(prev, next);
+  const video = next.video || prev?.video;
+  const out = video && base.video !== video ? { ...base, video } : base;
   if (!prev) return out;
   const v = typeof next.verified === "boolean" ? next.verified : prev.verified;
   return typeof v === "boolean" ? { ...out, verified: v } : out;
@@ -652,7 +658,34 @@ function photoOf(tw: Record<string, unknown> | null | undefined): string {
   return media && media.media_url_https ? String(media.media_url_https) + "?name=small" : "";
 }
 
-type TwMedia = { type?: string; media_url_https?: string };
+type TwMedia = {
+  type?: string;
+  media_url_https?: string;
+  video_info?: { aspect_ratio?: number[]; duration_millis?: number; variants?: VideoVariant[] };
+};
+function pickVideo(variants: VideoVariant[] | undefined, ratio?: number, duration?: number): VideoInfo | undefined {
+  if (!Array.isArray(variants)) return undefined;
+  const mp4 = variants
+    .filter((v) => v && v.content_type === "video/mp4" && typeof v.url === "string" && /^https:\/\/video\.twimg\.com\//.test(v.url))
+    .sort((a, b) => (Number(a.bitrate) || 0) - (Number(b.bitrate) || 0));
+  if (!mp4.length) return undefined;
+  // איכות בינונית לנייד: בדרך כלל 720p, בלי גרסאות 1080p הכבדות.
+  const medium = mp4.filter((v) => (Number(v.bitrate) || 0) <= 2_500_000);
+  const chosen = medium.length ? medium[medium.length - 1] : mp4[0];
+  return {
+    url: chosen.url!,
+    ...(ratio && Number.isFinite(ratio) && ratio > 0 ? { ratio: Math.round(ratio * 10000) / 10000 } : {}),
+    ...(duration && Number.isFinite(duration) && duration > 0 ? { duration: Math.round(duration * 1000) / 1000 } : {}),
+  };
+}
+function videoOf(list: TwMedia[]): VideoInfo | undefined {
+  const m = list[0];
+  if (!m || (m.type !== "video" && m.type !== "animated_gif")) return undefined;
+  const vi = m.video_info;
+  if (!vi) return undefined;
+  const ar = vi.aspect_ratio;
+  return pickVideo(vi.variants, Array.isArray(ar) && ar[1] ? ar[0] / ar[1] : undefined, vi.duration_millis ? vi.duration_millis / 1000 : undefined);
+}
 function mediaListOf(tw: Record<string, unknown> | null | undefined): TwMedia[] {
   if (!tw) return [];
   const ext = (tw.extended_entities || {}) as { media?: TwMedia[] };
@@ -739,12 +772,14 @@ async function pull(): Promise<Pulled[]> {
     const sourceId = String((srcTw.id_str as string) || id);
     const photo = photoOf(tw as Record<string, unknown>) || photoOf(srcTw);
     const mediaList = mediaListOf(srcTw).length ? mediaListOf(srcTw) : mediaListOf(tw as Record<string, unknown>);
+    const video = videoOf(mediaList);
     const stats = srcTw as Record<string, unknown>;
     out.push({
       likes: numOrUndef(stats.favorite_count),
       rts: numOrUndef(stats.retweet_count),
       media: mediaKindOf(mediaList, photo),
       mediaCount: mediaList.length || (photo ? 1 : 0),
+      ...(video ? { video } : {}),
       id,
       sourceId,
       name: String(user.name || handle),
@@ -907,7 +942,10 @@ type FxMeta = {
     likes?: number;
     retweets?: number;
     views?: number;
-    media?: { all?: { type?: string }[]; photos?: { type?: string }[] };
+    media?: {
+      all?: { type?: string; variants?: VideoVariant[]; width?: number; height?: number; duration?: number }[];
+      photos?: { type?: string; variants?: VideoVariant[]; width?: number; height?: number; duration?: number }[];
+    };
   };
 };
 async function fetchFxMeta(id: string): Promise<FxMeta["tweet"] | null> {
@@ -952,7 +990,12 @@ async function enrichArchiveMeta(archive: ArchiveItem[]): Promise<ArchiveItem[]>
         continue;
       }
       const all = tw.media?.all || tw.media?.photos || [];
-      const kind = all.length ? all[0].type : undefined;
+      const first = all.length ? all[0] : undefined;
+      const kind = first?.type;
+      const video =
+        first && (kind === "video" || kind === "gif" || kind === "animated_gif")
+          ? pickVideo(first.variants, first.width && first.height ? first.width / first.height : undefined, first.duration)
+          : undefined;
       const media: ArchiveItem["media"] =
         kind === "video" ? "video" : kind === "gif" || kind === "animated_gif" ? "gif" : kind === "photo" ? "photo" : it.media ?? mediaKindOf([], it.photo || "");
       updates.push({
@@ -961,6 +1004,7 @@ async function enrichArchiveMeta(archive: ArchiveItem[]): Promise<ArchiveItem[]>
         rts: numOrUndef(tw.retweets) ?? it.rts,
         views: numOrUndef(tw.views) ?? it.views,
         media,
+        ...(video ? { video } : {}),
         mediaCount: all.length || it.mediaCount || (it.photo ? 1 : 0),
         metaAt: now,
       });
@@ -1195,7 +1239,7 @@ let liveLastAttemptAt = 0;
 let sharedReadAt = 0;
 let storedAt = 0;
 let lastSig = "";
-const liveSig = () => live.items.map((it) => it.id + (isReady(it) ? "+" : "-" + (it.tries || 0)) + (it.fix ? "!" : "") + (typeof it.verified === "boolean" ? (it.verified ? "v" : "u") : "")).join(",");
+const liveSig = () => live.items.map((it) => it.id + (it.video ? "m" : "") + (isReady(it) ? "+" : "-" + (it.tries || 0)) + (it.fix ? "!" : "") + (typeof it.verified === "boolean" ? (it.verified ? "v" : "u") : "")).join(",");
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -1233,6 +1277,7 @@ function mergeLive(incoming: LiveState | null) {
     if (!it?.id) continue;
     const mine = byId.get(it.id);
     if (mine && typeof mine.verified !== "boolean" && typeof it.verified === "boolean") mine.verified = it.verified;
+    if (mine && !mine.video && it.video) mine.video = it.video;
     if (!mine) byId.set(it.id, it);
     else if (!isReady(mine) && isReady(it)) {
       Object.assign(mine, { src: it.src, text: it.text, full: it.full, neutral: it.neutral, suspect: false, tries: 0 });
@@ -1323,6 +1368,7 @@ async function lockHeldByOther(): Promise<boolean> {
   return Boolean(lock && lock.by !== INSTANCE && lock.until > Date.now());
 }
 
+const videoRetryAt = new Map<string, number>();
 async function buildLive(): Promise<void> {
   const t0 = Date.now();
   const callsBefore = geminiCalls.length;
@@ -1365,6 +1411,7 @@ async function buildLive(): Promise<void> {
             prev.likes = p.likes ?? prev.likes;
             prev.rts = p.rts ?? prev.rts;
             if (typeof p.verified === "boolean" && prev.verified !== p.verified) { prev.verified = p.verified; changed = true; }
+            if (p.video && !prev.video) { prev.video = p.video; changed = true; }
             continue;
           }
           // פריט ישן שכבר נחתך מהחלון לא יתורגם שוב.
@@ -1383,6 +1430,34 @@ async function buildLive(): Promise<void> {
           if (typeof v === "boolean" && it.verified !== v) { it.verified = v; changed = true; }
         }
         live = { at: Date.now(), items: sortNewest([...byId.values()]).slice(0, LIVE_MAX) };
+        // השלמת סרטונים לעדכונים ישנים שכבר אינם מופיעים בציר הזמן של X.
+        const now = Date.now();
+        const missingVideos = live.items
+          .filter((it) => (it.media === "video" || it.media === "gif") && !it.video && (videoRetryAt.get(it.id) || 0) <= now)
+          .slice(0, 6);
+        if (missingVideos.length) {
+          await Promise.all(
+            missingVideos.map(async (it) => {
+              videoRetryAt.set(it.id, now + META_RETRY_MS);
+              const tw = await fetchFxMeta(it.sourceId || it.id);
+              if (tw == null) {
+                videoRetryAt.set(it.id, now + 10 * 60_000);
+                return;
+              }
+              const first = tw.media?.all?.[0];
+              if (!first || !["video", "gif", "animated_gif"].includes(String(first.type))) return;
+              const video = pickVideo(first.variants, first.width && first.height ? first.width / first.height : undefined, first.duration);
+              if (video) {
+                it.video = video;
+                changed = true;
+                videoRetryAt.delete(it.id);
+              }
+            }),
+          );
+        }
+        if (videoRetryAt.size > 300) {
+          for (const [id, at] of videoRetryAt) if (at <= now) videoRetryAt.delete(id);
+        }
       } else if (!live.items.length) return;
     }
 
@@ -1535,6 +1610,49 @@ async function verifyResponse(handle: string): Promise<Response> {
   return Response.json({ verified }, { headers: typeof verified === "boolean" ? { "cache-control": "public, max-age=300, s-maxage=3600" } : NO_STORE });
 }
 
+// גיבוי להזרמת סרטוני X כשה-service worker עדיין אינו פעיל.
+async function streamVideoResponse(request: Request, raw: string): Promise<Response> {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return new Response("Bad request", { status: 400 });
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.hostname !== "video.twimg.com" ||
+    url.port ||
+    url.username ||
+    url.password ||
+    !url.pathname.toLowerCase().endsWith(".mp4")
+  ) {
+    return new Response("Bad request", { status: 400 });
+  }
+  const headers: Record<string, string> = {};
+  const range = request.headers.get("range");
+  if (range) {
+    if (!/^bytes=\d*-\d*$/.test(range)) return new Response("Bad range", { status: 416 });
+    headers.range = range;
+  }
+  try {
+    const upstream = await fetch(url.href, {
+      method: "GET",
+      headers,
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: request.signal,
+    });
+    const out = new Headers({ "cache-control": upstream.ok ? "public, max-age=3600" : "no-store" });
+    for (const k of ["content-type", "content-length", "content-range", "accept-ranges"]) {
+      const v = upstream.headers.get(k);
+      if (v) out.set(k, v);
+    }
+    return new Response(upstream.body, { status: upstream.status, headers: out });
+  } catch {
+    return new Response("Video unavailable", { status: 502, headers: { "cache-control": "no-store" } });
+  }
+}
+
 export const Route = createFileRoute("/api/x-list")({
   server: {
     handlers: {
@@ -1542,6 +1660,9 @@ export const Route = createFileRoute("/api/x-list")({
         const headers = { "cache-control": "public, max-age=15, stale-while-revalidate=60" };
         const url = new URL(request.url);
         try {
+          if (url.searchParams.has("stream")) {
+            return await streamVideoResponse(request, url.searchParams.get("stream") || "");
+          }
           if (url.searchParams.has("verify")) {
             bindSharedCache();
             return await verifyResponse(url.searchParams.get("verify") || "");
