@@ -825,7 +825,7 @@ async function buildXShareBlob(t){
   const CX=52, CW=W-104, CR=CX+CW, CT=194;
   const IL=86, IR=W-86, IW=IR-IL;
   const headDiv=355;
-  const TW=IR-42-IL-(hasPhoto?0:48);
+  const TW=IR-42-IL;
   const rtl=s=>/[\u0590-\u05FF]/.test(s) || !/[A-Za-z]/.test(s);
   const baseRtl=rtl(text);
 
@@ -855,7 +855,7 @@ async function buildXShareBlob(t){
 
   const topText=headDiv+52;
   let bottom=H-98, footDiv=bottom-113, bottomLimit=footDiv-30;
-  let fs=hasPhoto?46:66, lines=[], lh=0, textH=0;
+  let fs=46, lines=[], lh=0, textH=0;
   const ratio=hasPhoto?photo.naturalWidth/photo.naturalHeight:1;
   // תמונה רחבה מקבלת אזור נמוך יותר כדי לא להשאיר שוליים ריקים, ותמונה לאורך ממלאת את כל המקום.
   const minImg=hasPhoto?Math.min(560,Math.max(360,IW/ratio)):0;
@@ -876,10 +876,17 @@ async function buildXShareBlob(t){
   const gap=text&&hasPhoto?42:0;
   const fits=()=>topText+textH+gap+minImg<=bottomLimit-(hasPhoto?0:38);
   measure(fs);
+  if(!hasPhoto){
+    // v198: ללא תמונה הכרטיס בגובה התוכן, והטקסט נשאר בגודל רגיל וקריא.
+    footDiv=text?topText+textH+44:headDiv;
+    bottom=footDiv+113;
+    bottomLimit=footDiv-30;
+    H=bottom+98;
+  }
   // עדיף להקטין מעט את התמונה לפני שמקטינים את הטקסט מתחת לגודל נוח.
-  while(!fits() && fs>20){ fs-=1; measure(fs); }
+  while(hasPhoto && !fits() && fs>20){ fs-=1; measure(fs); }
   // טקסט ארוך במיוחד: מאריכים את הכרטיס במקום לחתוך תוכן.
-  if(!fits()){
+  if(hasPhoto && !fits()){
     measure(Math.max(20,Math.min(fs,34)));
     const need=topText+textH+gap+minImg-bottomLimit;
     if(need>0){ H+=Math.ceil(need); bottom=H-98; footDiv=bottom-113; bottomLimit=footDiv-30; }
@@ -946,6 +953,7 @@ async function buildXShareBlob(t){
   });
   // פנסי אצטדיון בקצוות
   [[18,330],[W-18,330],[18,H-880],[W-18,H-880]].forEach((p,i)=>{
+    if(!hasPhoto && i>=2 && p[1]<620) return;
     ctx.save(); radial(p[0],p[1],115,'rgba(230,255,220,.20)');
     ctx.shadowColor='rgba(220,255,200,.95)'; ctx.shadowBlur=12*K; ctx.fillStyle='rgba(245,255,235,.85)';
     for(let r=0;r<2;r++) for(let k=0;k<3;k++){
@@ -1068,14 +1076,15 @@ async function buildXShareBlob(t){
   function drawText(start){
     if(!text) return;
     const br=IR-3;
-    glow('rgba(156,242,15,.65)',15,()=>{ ctx.fillStyle=LIME; xRoundRect(ctx,br-9-(hasPhoto?0:30),start,9,Math.max(lh,textH),4.5); ctx.fill(); });
+    glow('rgba(156,242,15,.65)',15,()=>{ ctx.fillStyle=LIME; xRoundRect(ctx,br-9,start,9,Math.max(lh,textH),4.5); ctx.fill(); });
     font(ctx,700,fs);
     ctx.direction=baseRtl?'rtl':'ltr';
     ctx.textAlign='right'; ctx.textBaseline='middle'; ctx.fillStyle=WHITE;
     lines.forEach((ln,i)=>{
       if(!ln) return;
       ctx.direction=baseRtl?'rtl':rtl(ln)&&/[\u0590-\u05FF]/.test(ln)?'rtl':'ltr';
-      ctx.fillText(ln,IR-42-(hasPhoto?0:30),start+lh*i+lh/2);
+      if(!hasPhoto && baseRtl && /^[@#][A-Za-z0-9_][A-Za-z0-9_]*[.!?,:;]?$/.test(ln)) ctx.direction='ltr';
+      ctx.fillText(ln,IR-42,start+lh*i+lh/2);
     });
   }
 
@@ -1128,35 +1137,8 @@ async function buildXShareBlob(t){
     ctx.restore();
     ctx.strokeStyle='rgba(160,205,120,.38)'; ctx.lineWidth=1.8; xRoundRect(ctx,IL,iy,IW,ih,34); ctx.stroke();
   }else if(text){
-    /* ללא מדיה: פאנל טקסט מעוצב באותה שפה של תמונת העדכון */
-    const py=headDiv+38, ph=bottomLimit-py;
-    ctx.save(); xRoundRect(ctx,IL,py,IW,ph,34); ctx.clip();
-    const pg=ctx.createLinearGradient(IL,py,IR,py+ph);
-    pg.addColorStop(0,'rgba(35,65,24,.30)'); pg.addColorStop(.45,'rgba(8,20,19,.65)'); pg.addColorStop(1,'rgba(24,52,20,.32)');
-    ctx.fillStyle=pg; ctx.fillRect(IL,py,IW,ph);
-    const rg=ctx.createRadialGradient(W/2,py+ph*.78,0,W/2,py+ph*.78,520);
-    rg.addColorStop(0,'rgba(130,230,20,.16)'); rg.addColorStop(1,'rgba(130,230,20,0)');
-    ctx.fillStyle=rg; ctx.fillRect(IL,py,IW,ph);
-    if(text.length<900){
-      ctx.save(); ctx.globalAlpha=.10; ctx.strokeStyle=LIME; ctx.lineWidth=3;
-      const cy=py+ph*.78;
-      [150,230,310].forEach(r=>{ctx.beginPath();ctx.arc(W/2,cy,r,0,Math.PI*2);ctx.stroke();});
-      ctx.restore();
-    }
-    if(ph-textH>520) accents(IL,py,IW,ph);
-    ctx.restore();
-    ctx.strokeStyle='rgba(160,205,120,.30)'; ctx.lineWidth=1.8; xRoundRect(ctx,IL,py,IW,ph,34); ctx.stroke();
-    const decor=ph-textH>520 && !!logo;
-    const block=textH+(decor?360:0);
-    const start=py+(ph-block)/2-30;
-    const safeStart=Math.max(py+35,Math.min(start,py+ph-35-textH));
-    // הטקסט מוזז מעט פנימה מעל הקישוט התחתון
-    ctx.save();
-    drawText(safeStart);
-    ctx.restore();
-    if(decor){
-      football(W/2,safeStart+textH+235,90,.9);
-    }
+    /* ללא מדיה: רק הטקסט, בלי פאנל קישוט */
+    drawText(topText);
   }
 
   function football(x,y,r,alpha){
