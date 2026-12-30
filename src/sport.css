@@ -578,7 +578,7 @@ nav.bottom-nav{
 .events-wrap::before{content:'';position:absolute;top:8px;bottom:8px;right:50%;width:2px;background:linear-gradient(180deg,transparent,rgba(196,255,42,.35),transparent)}
 .ev-row{display:grid;grid-template-columns:1fr 54px 1fr;align-items:center;gap:6px;padding:6px 10px}
 .live-events-title{padding:4px 18px 0;font-size:.78rem;font-weight:800;color:var(--gold)}
-.ev-min{text-align:center;font-family:'Rubik Mono One',monospace;font-size:.72rem;color:var(--gold);background:var(--bg);border:1px solid rgba(245,197,24,.3);border-radius:999px;padding:3px 0;z-index:1}
+.ev-min{direction:ltr;unicode-bidi:isolate;text-align:center;font-family:'Rubik Mono One',monospace;font-size:.72rem;color:var(--gold);background:var(--bg);border:1px solid rgba(245,197,24,.3);border-radius:999px;padding:3px 0;z-index:1}
 .ev-side{display:flex;align-items:center;gap:7px;font-size:.78rem;min-width:0}
 .ev-side.home{justify-content:flex-start}
 .ev-side.away{justify-content:flex-end;text-align:left}
