@@ -3229,6 +3229,10 @@ function pickHomeRanked(games,now){
     }
     shown.sort((x,y)=>ranked.indexOf(x)-ranked.indexOf(y));
   }
+  /* אם אין אף משחק אחר היום, מציגים את משחקי ליגה א׳ במקום הודעה שגויה שאין משחקים */
+  if(!shown.length && ranked.length){
+    shown.push(...ranked.slice(0,L.list));
+  }
   return {shown,ranked};
 }
 let homeStyleDone=false;
