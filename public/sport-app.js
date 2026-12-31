@@ -1505,7 +1505,7 @@ async function buildXShareBlob(t){
     lines.forEach((ln,i)=>{
       if(!ln) return;
       ctx.direction=baseRtl?'rtl':rtl(ln)&&/[\u0590-\u05FF]/.test(ln)?'rtl':'ltr';
-      if(!hasPhoto && baseRtl && /^[@#][A-Za-z0-9_][A-Za-z0-9_]*[.!?,:;]?$/.test(ln)) ctx.direction='ltr';
+      if(baseRtl && /^[@#][A-Za-z0-9_][A-Za-z0-9_]*[.!?,:;]?$/.test(ln)) ctx.direction='ltr';
       ctx.fillText(ln,IR-42,start+lh*i+lh/2);
     });
   }
