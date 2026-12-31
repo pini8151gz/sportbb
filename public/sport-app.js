@@ -9236,23 +9236,52 @@ async function ipflFetch(path, filter){
   const url=IPFL.api+path+'?format=json&iid='+IPFL.iid+'&disableDefaultFilter=true&filter='+encodeURIComponent(JSON.stringify(filter));
   return fetchJson(url, 30*60*1000);
 }
+/* The IPFL player endpoint ignores the id filter and returns the full player list.
+   Share one download instead of requesting the same large list for every leader. */
+let ipflPlayersCache=null, ipflPlayersInflight=null;
+function ipflPlayers(){
+  if(ipflPlayersCache && Date.now()-ipflPlayersCache.at<30*60*1000) return Promise.resolve(ipflPlayersCache.map);
+  if(ipflPlayersInflight) return ipflPlayersInflight;
+  ipflPlayersInflight=(async()=>{
+    const url=IPFL.api+'player?format=json&iid='+IPFL.iid+'&disableDefaultFilter=true&filter='+encodeURIComponent(JSON.stringify({}));
+    for(let attempt=0;attempt<2;attempt++){
+      const ctrl=new AbortController();
+      const timer=setTimeout(()=>ctrl.abort(),15000);
+      try{
+        const res=await fetch(url,{headers:{accept:'application/json'},signal:ctrl.signal});
+        if(!res.ok) throw new Error('HTTP '+res.status);
+        const d=await res.json();
+        const data=d&&d.data;
+        const vals=Array.isArray(data)?data:(data&&typeof data==='object'?Object.values(data):[]);
+        if(!vals.length) throw new Error('empty player list');
+        const map=new Map();
+        vals.forEach(x=>{if(x&&x.id!=null)map.set(String(x.id),{
+          name:x.hebrewName || ((x.firstName||'')+' '+(x.lastName||'')).trim() || x.name || '',
+          team:x.teamId&&typeof x.teamId==='object'?(x.teamId.hebrewName||x.teamId.name||''):'',
+          teamId:x.teamId&&typeof x.teamId==='object'?x.teamId.id:null
+        })});
+        ipflPlayersCache={at:Date.now(),map};
+        return map;
+      }catch(e){}
+      finally{clearTimeout(timer)}
+    }
+    return ipflPlayersCache?ipflPlayersCache.map:new Map();
+  })().finally(()=>{ipflPlayersInflight=null});
+  return ipflPlayersInflight;
+}
 async function ipflPlayerName(id){
   let map={};
   try{map=JSON.parse(localStorage.getItem('sportbb_ipfl_p')||'{}')}catch{}
   if(map[id]&&map[id].name) return map[id];
-  const d=await ipflFetch('player', {id:Number(id)});
-  const data=d&&d.data;
-  let rec=null;
-  const vals=Array.isArray(data)?data: (data&&typeof data==='object'?Object.values(data):[]);
-  if(vals.length && vals.length<8) rec=vals.find(x=>x&&Number(x.id)===Number(id))||vals[0];
-  else rec=vals.find(x=>x&&Number(x.id)===Number(id));
-  const teamObj=rec&&rec.teamId&&typeof rec.teamId==='object'?rec.teamId:null;
-  const out={
-    name: rec? ((rec.firstName||'')+' '+(rec.lastName||'')).trim() || rec.name || '' : '',
-    team: teamObj&&(teamObj.hebrewName||teamObj.name)||'',
-    teamId: teamObj&&teamObj.id
-  };
-  if(out.name){ map[id]=out; try{localStorage.setItem('sportbb_ipfl_p', JSON.stringify(map))}catch{} }
+  const players=await ipflPlayers();
+  const out=players.get(String(id)) || {name:'',team:'',teamId:null};
+  if(out.name){
+    try{
+      const latest=JSON.parse(localStorage.getItem('sportbb_ipfl_p')||'{}')||{};
+      latest[id]=out;
+      localStorage.setItem('sportbb_ipfl_p',JSON.stringify(latest));
+    }catch{}
+  }
   return out;
 }
 async function ipflLeaders(){
@@ -9263,7 +9292,7 @@ async function ipflLeaders(){
   async function enrich(list, field){
     return Promise.all(list.map(async v=>{
       const p=await ipflPlayerName(v.playerId);
-      return {id:v.playerId, name:p.name||'שחקן', team:p.team, n:v[field]};
+      return {id:v.playerId, name:p.name||'שחקן', team:p.team, n:v[field], resolved:!!p.name};
     }));
   }
   const data={
@@ -9271,7 +9300,8 @@ async function ipflLeaders(){
     assists: await enrich(take('Assist',8),'Assist'),
     yellow: await enrich(take('YellowCard',8),'YellowCard')
   };
-  ipflCache={at:Date.now(), data};
+  const complete=[...data.goals,...data.assists,...data.yellow].every(p=>p.resolved);
+  ipflCache={at:Date.now()-(complete?0:29*60*1000), data};
   return data;
 }
 function ipflLeadersHtml(data){
