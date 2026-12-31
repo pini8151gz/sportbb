@@ -1874,6 +1874,11 @@ body .sbb-err{display:flex;flex-direction:column;align-items:center;text-align:c
 .br-club .nm{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2}
 .ov2-kp-st i{white-space:normal;overflow:visible;text-overflow:clip;text-align:center;line-height:1.15;overflow-wrap:anywhere}
 
+/* Desktop: keep abroad player portraits proportional and inside the card */
+@media (min-width:721px){
+#page-home .abx-card .abx-ph.cut{width:calc(var(--fh)*var(--ar));max-width:100%;height:var(--fh);object-fit:contain;object-position:50% 0;max-height:100%}
+}
+
 /* ===== v195: basketball mode ===== */
 .bkx-toggle{position:absolute;z-index:8;top:8px;left:max(10px,calc((100% - 760px)/2 + 28px));display:inline-flex;align-items:center;gap:6px;height:38px;padding:3px 11px 3px 3px;flex-direction:row-reverse;border-radius:999px;background:rgba(10,13,8,.72);border:1px solid rgba(196,255,42,.38);box-shadow:0 4px 16px rgba(0,0,0,.6),0 0 14px rgba(196,255,42,.16);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#F4F6F8;font-size:13px;font-weight:700;line-height:1;white-space:nowrap;transition:border-color .2s,box-shadow .2s,transform .2s}
 .bkx-toggle:hover{border-color:#C4FF2A;box-shadow:0 4px 16px rgba(0,0,0,.6),0 0 20px rgba(196,255,42,.35)}
